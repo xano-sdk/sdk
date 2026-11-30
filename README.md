@@ -165,8 +165,8 @@ brings one up and deploys into it; it is where a deploy goes by default.
   without credentials.
 - **Your data stays put across redeploys.** `--keep-data` merges each deploy into what the last
   one left, so rows you entered through the app survive the edit. Rows survive only in tables
-  and columns that keep their names, and an engine restart or update starts empty (the next
-  deploy seeds). `--reset` starts over and re-seeds.
+  and columns that keep their names; an engine restart or update starts empty (the next deploy
+  seeds) unless the project runs on its own `xano/data`. `--reset` starts over and re-seeds.
 - **The Xano editor, locally.** Every deploy prints a sign-in link to the Xano editor running
   on the engine, so you can browse your tables and see what your code compiled to in Canvas
   View and the Function Stack.
@@ -259,7 +259,7 @@ a surface has no stored instance behind it, it is built from the engine's own sc
 
 Give a table a `seed` array and those rows ship into the database on deploy, so a fresh
 environment comes up with its lookup tables and fixtures already in place. A file column or an
-MCP icon takes `hostedFile("./logo.png", import.meta.url)`: the file ships with the deploy.
+MCP icon takes `hostedFile("./logo.png", import.meta.url)`: the file ships with the deploy. `audit: {}` on a table records every change to it in a read-only history read with `auditLog()`.
 
 `knowledge()` is markdown shared by every AI that builds this backend: Xano's AI builder,
 people authoring in XanoScript, and your coding agent, which reads the same `.md` files here:
@@ -440,10 +440,10 @@ shape of a project and the behavior that will bite you:
 | [Authoring reference](https://github.com/xano-sdk/sdk/blob/main/guides/authoring.md) | Tables and fields, statements, values, inputs, middleware, seed data |
 | [CLI](https://github.com/xano-sdk/sdk/blob/main/guides/cli.md) | Every command, the agent skill, shell completion, and what failures look like |
 | [Warning and error codes](https://github.com/xano-sdk/sdk/blob/main/guides/codes.md) | Every code the CLI and the build emit, with what it means |
-| [Signing in & deploying](https://github.com/xano-sdk/sdk/blob/main/guides/deploying.md) | Auth, ephemerals, `--static`, releasing to production, `npx @xano/sdk preflight` |
+| [Signing in & deploying](https://github.com/xano-sdk/sdk/blob/main/guides/deploying.md) | Auth, deploying to the Xano Engine on this machine (the default) or an ephemeral, running on a workspace's exported data, sites and `--static`, releasing to production, `npx @xano/sdk preflight` |
 | [Environment & identity](https://github.com/xano-sdk/sdk/blob/main/guides/environment.md) | Every environment variable, and how `xano.lock` pins identity |
 | [The typed frontend surface](https://github.com/xano-sdk/sdk/blob/main/guides/typed-frontend.md) | Path resolution, input/response inference, bundle cost, the route manifest |
-| [Pulling an existing workspace](https://github.com/xano-sdk/sdk/blob/main/guides/codegen.md) | What `npx @xano/sdk init --from` writes, how faithful it is, and how to read its report |
+| [Pulling an existing workspace](https://github.com/xano-sdk/sdk/blob/main/guides/codegen.md) | `init --from`, `pull` and `generate`: decoding a workspace, ephemeral, Xano Engine, release or export bundle (with its data) into `xano/`, bringing the sites along, how faithful it is, and how to read its report |
 | [Reading a compiled bundle](https://github.com/xano-sdk/sdk/blob/main/guides/bundle.md) | `@xano/sdk/bundle`: walking, hashing and diffing compiled JSON from your own tools |
 | [Coverage & agent grounding](https://github.com/xano-sdk/sdk/blob/main/guides/coverage.md) | What is covered, what is out of scope, and the files agents read |
 

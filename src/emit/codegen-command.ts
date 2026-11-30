@@ -90,8 +90,10 @@ import {
   reportWorkflowPlacement,
 } from "./init-command.js";
 import { PROJECT_CLI } from "./invocation.js";
+import { auditLogSourceGuid } from "../kinds/audit-log-name.js";
 import {
   adoptFromBundle,
+  lockKey,
   CANONICAL_PAYLOAD_KEYS,
   displayLockKey,
   createLockContext,
@@ -1734,6 +1736,12 @@ export function writeSourceLock(out: string, source: unknown): string | null {
 export function withSourceIdentities(base: LockFile, source: unknown): LockFile {
   const { lock, seen } = adoptFromBundle(base, { payload: source }, "the decoded source");
   const fromSource = new Set(seen);
+  // An audited table's log has no def to write its guid: the lock alone pins it.
+  const dbo = (source as { dbo?: unknown } | null)?.dbo;
+  for (const row of Array.isArray(dbo) ? dbo : []) {
+    const name = (row as { name?: unknown } | null)?.name;
+    if (auditLogSourceGuid(row) !== undefined && typeof name === "string") fromSource.delete(lockKey("dbo", name));
+  }
   const objects: LockFile["objects"] = {};
   for (const [key, entry] of Object.entries(lock.objects)) {
     const payloadKey = key.slice(0, key.indexOf(":"));

@@ -789,8 +789,9 @@ export class StaticHostNotFoundError extends Error {
           : names.length === 0
             ? " — it has none yet"
             : ` — its hosts are ${names.map((n) => `"${n}"`).join(", ")}`) +
-        `. Only \`default\` is created on first publish: drop \`--static-host\` to publish to it, or name ` +
-        `a host that exists (created in the Xano dashboard's static hosting). ${outcome}`,
+        `. A host named by \`--static-host\` must already exist: drop \`--static-host\` to publish to \`default\` ` +
+        `(or to the site package.json names), which is created on first publish, or create it with ` +
+        `\`xanosdk site use ${host} --create\`. ${outcome}`,
     );
   }
 }

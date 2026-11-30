@@ -30,7 +30,7 @@ import type { QueryDef } from "./query.js";
 import type { ChannelConversationDef, ChannelDeliveryDef, ChannelPublishDef, ChannelRateLimitDef, RealtimeChannelDef } from "./realtime-channel.js";
 import type { RealtimeMessageDef } from "./realtime-message.js";
 import type { RealtimeServerDef } from "./realtime-server.js";
-import type { TableDef, ViewDef } from "./table.js";
+import type { TableAudit, TableDef, ViewDef } from "./table.js";
 import type { ScheduleDef, TaskDef } from "./task.js";
 import type { ToolDef } from "./toolset.js";
 import type { PromptDef } from "./prompt.js";
@@ -63,7 +63,7 @@ export const DEF_KEYS: Readonly<Record<string, readonly string[]>> = {
   ),
   table: keys(
     { ...COMMON, auth: 1, docs: 1, __cols: 1, __row: 1, __internal: 1, install: 1, schema: 1, system: 1, idType: 1,
-      useXdo: 1, index: 1, autocomplete: 1, external: 1, views: 1, seed: 1, publicSeed: 1, diagnostics: 1 } satisfies Roster<TableDef>,
+      useXdo: 1, index: 1, autocomplete: 1, external: 1, views: 1, seed: 1, publicSeed: 1, audit: 1, diagnostics: 1 } satisfies Roster<TableDef>,
   ),
   middleware: keys(
     { ...COMMON, ...STACK, docs: 1, tests: 1, resultStrategy: 1, exceptionPolicy: 1, diagnostics: 1 } satisfies Roster<MiddlewareDef>,
@@ -136,6 +136,7 @@ export const NESTED_DEF_KEYS: Readonly<Record<string, Readonly<Record<string, re
   function: { cache: CACHE },
   table: {
     "views[]": keys({ name: 1, id: 1, alias: 1, hide: 1, q: 1, where: 1, sort: 1 } satisfies Roster<ViewDef>),
+    audit: keys({ enabled: 1, mask: 1, exclude: 1 } satisfies Roster<TableAudit>),
   },
   task: {
     "schedule[]": keys(

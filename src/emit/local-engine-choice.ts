@@ -200,7 +200,8 @@ export async function chooseLocalEngine(
   // Asked only on a terminal (`isInteractive` said so), because the prompt
   // refuses a non-terminal stdin. Default no: a stray Enter keeps the pin.
   const { confirm } = await import("./prompt.js");
-  const yes = await confirm(check.updatePromptText(pin, latest), {
+  const { projectHasData } = await import("../deploy/local-data.js");
+  const yes = await confirm(check.updatePromptText(pin, latest, projectHasData(dir)), {
     flag: "`xanosdk local update`",
     refusal: { details: { updated: false }, rerun: "xanosdk local update" },
   });

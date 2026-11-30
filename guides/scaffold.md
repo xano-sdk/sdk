@@ -119,6 +119,32 @@ install as given. It also refuses before npm runs when you are not standing in a
 and reconciles afterwards, asking any toolchain module that arrived its questions. See
 [Installing](marketplace.md#installing).
 
+## Scripts, and the files beside the source
+
+Every scaffold carries the same `xano:*` scripts:
+
+| Script | What it does |
+|---|---|
+| `xano:routes` | Regenerates `xano/routes.gen.ts`, the route manifest the frontend takes its paths from. |
+| `xano:deploy` | Typechecks, then deploys the backend to the Xano Engine on this machine with `--keep-data`, so rows entered through the app survive each edit. No Xano account needed. |
+| `xano:deploy:ephemeral` | Builds the frontend and deploys it with the backend to an ephemeral (the backend alone with no frontend). |
+| `xano:deploy:frontend` | Rebuilds and republishes the frontend to the environment the project last deployed to. Frontend scaffolds only. |
+| `xano:export` | Writes the bundle to `workspace.json`. |
+| `xano:check` | The CI gate — see [Git and CI](#git-and-ci). |
+| `xano:test` | Runs every test against what is deployed. |
+| `xano:typecheck` | Typechecks `xano/` and its lambdas. Projects with no frontend only; a frontend scaffold has `typecheck`. |
+
+A frontend scaffold adds `dev`, `build`, `preview` and `typecheck`.
+
+Around the source, `init` writes `xano/.env.example`, which lists the names of the backend's
+env vars and is committed. It never writes `xano/.env`, which holds their values: you do, or
+`npx @xano/sdk env pull` does. The `.gitignore` keeps `xano/.env`, `xano/.secrets.json` (the
+tokens a pull brings down) and `xano/data/` (a workspace's exported records, see
+[Pulling an existing workspace](codegen.md)) out of git, and leaves `xano/xano.lock` in: commit
+it. When this machine holds a Xano profile, the project is pinned to it in `xano.profile.json`.
+The first `xano:deploy` downloads the Xano Engine and pins its version in `package.json`;
+commit that too, so everyone runs the same engine.
+
 ## No frontend, and existing apps
 
 `init` reads its target directory before it writes anything. An empty or missing directory
@@ -184,8 +210,8 @@ commits is byte-identical on every checkout and a `--frozen-lock` check cannot f
 over a contributor's `core.autocrlf` rather than over a real change.
 
 The workflow installs with the project's package manager (npm, pnpm, yarn or bun, as
-`init` detected it), frozen to the committed lockfile, then runs `xano:check` on every push
-and pull request. In a monorepo workspace member it installs at the workspace root and checks
+`init` detected it), frozen to the committed lockfile, then runs `xano:check` on pushes to
+`main` and on every pull request. In a monorepo workspace member it installs at the workspace root and checks
 in the member's directory; move the file to the repository root's `.github/workflows/`, the
 only place GitHub reads it. That script runs three steps in order:
 `npx @xano/sdk routes ./xano/index.ts --emit xano/routes.gen.ts --strict`, which fails when the
@@ -277,9 +303,11 @@ into `xano/index.ts` by hand after `npm install`.
 
 ## The frontend preset
 
-To point `npm run dev` at a real backend, copy `.env.example` to `.env.local` — both
-live at the **project root**, next to `vite.config.ts` — and set `VITE_XANO_HOST` to a
-deployed URL. Deployed builds don't need it: `npx @xano/sdk deploy <entry> --static <dir>` injects the
+`npm run dev` reads the backend URL from `VITE_XANO_HOST` in `.env.local` at the **project
+root**, next to `vite.config.ts`. You rarely set it: `npm run xano:deploy` writes the Xano
+Engine's URL there itself, in a marked block that leaves the rest of the file alone. To point the
+dev server at some other deployed backend, copy `.env.example` to `.env.local` and set it there.
+Deployed builds don't need it: `npx @xano/sdk deploy <entry> --static <dir>` injects the
 backend URL as `window.XANO_HOST`, which takes precedence.
 
 The frontend ships `Button` and `Card` already vendored, plus a pre-configured
@@ -289,6 +317,28 @@ The frontend ships `Button` and `Card` already vendored, plus a pre-configured
 installed, so you own and edit them directly. [Lucide](https://lucide.dev/icons)
 is installed on both scaffolds — `lucide-react` on React, `@lucide/svelte` on
 Svelte — and the landing page already uses it.
+
+## One site or several
+
+A scaffold's `frontend/` is one app, published to a single site. Which site is named in
+`package.json`, under the SDK's own entry in the `"xanosdk"` block:
+
+```json
+{ "xanosdk": { "@xano/sdk": { "staticHost": "shop" } } }
+```
+
+That `staticHost` line is the default for `deploy --static` and `publish` (an explicit
+`--static-host` still wins), and with no line the app publishes to the site `default`. `init`
+does not write it: `npx @xano/sdk site use <name>` does (`--create` makes a site the workspace
+does not have yet), and so does `site pull` for a workspace with one site.
+
+A project with several sites keeps one app per site in `frontend/<site>/`, each folder named for
+the site it publishes to. Any other subfolder (`shared/`, `lib/`) is code the apps share and is
+never published. `npx @xano/sdk frontend split` moves a one-app `frontend/` into
+`frontend/<site>/`, updating the scripts that name `frontend/` and dropping the `staticHost`
+line, and `npx @xano/sdk frontend list` shows which layout a project has and where each app
+publishes. `init --from workspace` and `site pull` write whichever layout the workspace's sites
+need. See [Signing in & deploying](deploying.md) for publishing.
 
 ## Theming
 

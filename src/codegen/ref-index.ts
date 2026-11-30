@@ -12,8 +12,9 @@
  * break every reference that points at it.
  */
 import { REFERENCEABLE_KIND_PAYLOAD_KEYS } from "../refs/guid.js";
-import type { DecodeContext } from "./context.js";
-import { id, lit, obj, type Expr } from "./print.js";
+import { SDK_MODULE, type DecodeContext } from "./context.js";
+import { call, id, lit, obj, type Expr } from "./print.js";
+import { auditLogName, auditLogSourceGuid } from "../kinds/audit-log-name.js";
 
 /** One object located in the bundle payload. */
 export interface IndexedObject {
@@ -32,6 +33,8 @@ export interface IndexedObject {
   readonly ports?: readonly string[];
   /** A callable object's stored `input[]`, for checking the keys a call passes it. */
   readonly input?: unknown;
+  /** For an audited table's log: the guid of the table it records (`""` when Xano stored none). */
+  readonly auditSource?: string;
 }
 
 /**
@@ -68,6 +71,8 @@ function discriminate(payloadKey: string, object: Record<string, unknown>): stri
 /** Guid → object, built once per bundle. */
 export class RefIndex {
   readonly #byGuid = new Map<string, IndexedObject>();
+  /** Guids of the tables an audit log in the bundle records. */
+  readonly #audited = new Set<string>();
 
 
   /**
@@ -101,6 +106,7 @@ export class RefIndex {
           );
           return;
         }
+        const auditSource = payloadKey === "dbo" ? auditLogSourceGuid(object) : undefined;
         index.#byGuid.set(guid, {
           guid,
           payloadKey,
@@ -110,10 +116,17 @@ export class RefIndex {
           ...(payloadKey === "dbo" && Array.isArray(object.schema) ? { schema: object.schema } : {}),
           ...(payloadKey === "microservice" ? { ports: servicePorts(object) } : {}),
           ...(Array.isArray(object.input) ? { input: object.input } : {}),
+          ...(auditSource === undefined ? {} : { auditSource }),
         });
+        if (auditSource !== undefined) index.#audited.add(auditSource);
       });
     }
     return index;
+  }
+
+  /** Whether the table with this guid has an audit log in the bundle. */
+  hasAuditLog(tableGuid: unknown): boolean {
+    return typeof tableGuid === "string" && this.#audited.has(tableGuid);
   }
 
   /** The object a guid names, or undefined when the bundle does not contain it. */
@@ -277,7 +290,26 @@ export function resolveReference(
         ])
       : lit(guid);
   }
-  const symbol = options.symbolFor?.(target) ?? null;
+  // An audited table's log is never a def of its own: it is read as
+  // `auditLog(<table>)`, which names it exactly as the export adds it. A log the
+  // SDK cannot express (its table is gone, or Xano had to rename it) falls
+  // through to the literal; the pull report names it.
+  const source = target.auditSource === undefined ? undefined : index.lookup(target.auditSource);
+  if (source !== undefined && target.name === auditLogName(source.name)) {
+    const sourceSymbol = options.symbolFor?.(source) ?? null;
+    if (sourceSymbol !== null) {
+      ctx.imports.use(SDK_MODULE, "auditLog");
+      return call("auditLog", id(sourceSymbol));
+    }
+  } else if (target.auditSource !== undefined) {
+    ctx.problem(
+      "unresolved-ref",
+      `reads the audit log "${target.name}", which the SDK cannot carry (` +
+        (source === undefined ? "its table was deleted" : `Xano named it after "${source.name}" with a suffix`) +
+        `), so this reference will not export until the log is fixed in Xano (see the table's report entry) and the workspace is pulled again`,
+    );
+  }
+  const symbol = target.auditSource === undefined ? (options.symbolFor?.(target) ?? null) : null;
   if (symbol !== null) return id(symbol);
   return obj([
     ["name", lit(target.name)],

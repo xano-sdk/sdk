@@ -5,9 +5,10 @@
  *
  * PARAM GATE: the return shape + query controls.
  */
-import { defineFunction, s, c, col, inp, ref, expr, and, input, qf, table, f } from "@xano/sdk";
+import { defineFunction, s, c, col, inp, ref, expr, and, input, qf, table, f, auditLog } from "@xano/sdk";
 import { posts, users } from "../../_shared.js";
 import { fieldVector } from "../../fields/vector.js";
+import { customerTable } from "../../kinds/table.js";
 
 /** Gate 1 — a simple filtered list (`where` only). */
 export const dbQueryWhere = defineFunction({
@@ -229,4 +230,32 @@ export const dbQueryVectorSearch = defineFunction({
     }),
   ],
   response: ref("nearest"),
+});
+
+/**
+ * Gate 8 — read an AUDIT LOG. `auditLog(t)` is the read-only history of a table
+ * declared with `audit` (here `customerTable`, in `kinds/table.ts`); it throws
+ * for a table that is not audited. Query it like any table. Each row carries
+ * `op` (`insert` / `update` / `delete` / `truncate` / `system`), `record_id`
+ * (text, whatever the table's id type), `changed` (the fields an update
+ * changed), `old` / `new` (the record before and after, masked fields without
+ * their value), and who and where it came from (`source`, `user`, `endpoint`).
+ *
+ * Writes are refused: `auditLog(t)` does not type as a target of `db.add` /
+ * `edit` / `del` / `patch` / ..., and any write to a log, however it is named,
+ * fails the export.
+ */
+export const dbQueryAuditLog = defineFunction({
+  name: "ex_db_query_audit_log",
+  input: { customer_id: input.int({ required: true }) },
+  stack: [
+    s.db.query({
+      table: auditLog(customerTable),
+      where: expr(col("record_id"), "=", inp("customer_id")),
+      sort: [{ sortBy: "id", dir: "desc" }],
+      paging: { per_page: 20, metadata: false },
+      as: "changes",
+    }),
+  ],
+  response: ref("changes"),
 });

@@ -54,7 +54,8 @@ Every type and helper a frontend gets from a deployed def — path resolution, i
   `| null` for `get`). A dotted entry selects sub-keys of an object column
   (`output: ["id", "meta.url"]`, on a statement or an addon); the narrowing keys off the
   path's root, since an object column's sub-keys aren't declared in the schema.
-  Where the shape isn't statically knowable — a value reshaped by a filter/lambda, built by
+  A filter chain folds into the type (`withFilters(ref("rows"), fl.first())` derives the row).
+  Where the shape isn't statically knowable — a value computed by a lambda, built by
   control flow, or from an op the engine itself leaves untyped (`db.del`, `db.bulk.add`/`bulk.update`,
   raw `direct_query`) — it resolves to `unknown`; declare `responseShape` to close it.
   In an object-literal response the **keys** are always known, and a `c.*` constant **value**
@@ -63,11 +64,12 @@ Every type and helper a frontend gets from a deployed def — path resolution, i
   A **nested** member resolves by those same rules, to any depth, in either spelling —
   `response: { user: obj({ id: ref("row.id") }) }` and the raw literal
   `response: { user: { id: ref("row.id") } }` both derive `{ user: { id: number | null } }`.
-  A **call** carries the shape across: `s.function.call`/`s.function.run`, `s.tool.call` and
-  `s.api.call` (workflow-test only — see [Object kinds](object-kinds.md)) given a def **handle** bind their `as` with the
-  target's own `InferResponse`,
-  so `ref("discount_result.discount_cents")` in the caller types to that field instead of
-  `unknown`. What the target resolves to is what propagates, so declaring `responseShape` on
+  A **call** carries the shape across: `s.function.run` and `s.api.call` (workflow-test
+  only — see [Object kinds](object-kinds.md)) given a def **handle** bind their `as` with the
+  target's own `InferResponse`, so `ref("discount_result.discount_cents")` in the caller types
+  to that field instead of `unknown`. `s.function.call` and `s.tool.call` bind
+  `InferResponse<target> | CallErrorEnvelope`, because they hand back the error envelope instead
+  of raising: a drill into the result types as `T | undefined`, so branch on `.code` first. What the target resolves to is what propagates, so declaring `responseShape` on
   the **target** fixes every caller at once. A target named by *string* has no def to read and
   stays `unknown`, as does an async `s.function.run` (it binds a job handle, not the result).
   The same derivation runs on every response-bearing kind — `query()`, `defineFunction()`,
@@ -94,16 +96,19 @@ response (`response: { user: { id: ref("u"), age: 3 } }`) is auto-wrapped for yo
 `obj({ ... })` — and raw literals in a call/agent `input` map coerce too
 (`s.function.run({ fn, input: { max_age_days: 3 } })` — no `c.int(3)`).
 
-When a response is filtered, computed, or otherwise opaque to the static walk, declare it once
+When a response is computed, or otherwise opaque to the static walk, declare it once
 on the query and every caller derives from that single source of truth:
 
 ```ts
 const getPost = query({
   verb: "GET", apiGroup: blog, name: "get_post/{id}",   // one row → address it in the path
   input: { id: input.int({ required: true }) },
-  stack: [s.db.query({ table: post, where: expr(col("id"), "=", inp("id")), as: "rows" })],
-  // A filtered response is opaque to the static walk, so derivation is `unknown`.
-  response: withFilters(ref("rows"), fl.first()),
+  stack: [
+    s.db.query({ table: post, where: expr(col("id"), "=", inp("id")), as: "rows" }),
+    s.lambda({ as: "post", code: ({ $var }) => $var.rows[0] ?? null }),
+  ],
+  // A lambda's result is opaque to the static walk, so derivation is `unknown`.
+  response: ref("post"),
   responseShape: null as InferRow<typeof post> | null,   // declare the real shape once
 });
 type MaybePost = InferResponse<typeof getPost>;           // InferRow<typeof post> | null
@@ -262,6 +267,12 @@ import { mcpUrl } from "../xano/routes.gen";
 
 const connectUrl = mcpUrl("notes_mcp", XANO_HOST); // https://host/x2/mcp/<canonical>/mcp/stream
 ```
+
+Each URL builder has a path-only sibling for code that already holds the host —
+`socketPath(server, { tenant? })` (`/ws/<canonical>`) and `mcpPath(server, { tenant?, token? })`
+— and the tables they read are exported too: `REALTIME_SERVERS`, `CHANNELS` and `MCP_SERVERS`,
+with their key types `RealtimeServerName`, `ChannelName` and `McpServerName` (`RouteName` for
+`ROUTES`).
 
 Run `npx @xano/sdk routes ./xano/index.ts` without `--emit` to see every address the file carries:
 each route in its `api:<canonical>/<name>` form, and each socket, channel and MCP server with

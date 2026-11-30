@@ -1,6 +1,6 @@
 # Column and input types
 
-> Read when declaring a table column (`f.*`) or a function/query input (`input.*`) — a type's options and methods, and the `s.precondition` error/status contract. Also `table({ seed })` rows and `use_xdo`.
+> Read when declaring a table column (`f.*`) or a function/query input (`input.*`) — a type's options and methods, and the `s.precondition` error/status contract. Also `table({ seed })` rows, `use_xdo`, and `table({ audit })` with `auditLog()`.
 
 Author table columns + function/API inputs with the typed catalog: `f.<type>(opts?)`
 for columns, `input.<type>(opts?)` for inputs. Common opts: `required`, `nullable`,
@@ -79,6 +79,18 @@ omitted `id` throws. A `system:false` PK is the author's to supply. Pinning is
 default `false`): `true` stores fields as JSON in the `xdo` column (+ `gin(xdo)` index),
 `false` real columns.
 Tables inherit it; override with `table({ useXdo })`; a merge refuses to switch a populated table.
+**Record a table's changes with `table({ audit })`.** `audit: {}` records every insert, update,
+delete and truncate in a read-only `<table>_audit` table that `export()` adds for you; NEVER declare
+that table (an authored `<table>_audit` beside an audited `<table>` fails the export).
+`mask: ["ssn"]` records that a field changed without its value (sensitive and password fields always are);
+`exclude: ["notes"]` leaves a field out. A name matches a field at any depth, a dotted path (`"profile.phone"`)
+exactly; a name matching no field fails the export. Read it with
+`s.db.query({ table: auditLog(book), as: "changes" })`: rows carry `op` (`insert`/`update`/`delete`/
+`truncate`/`system`), `record_id`, `changed` (fields an update changed), `old`, `new`, `source`, `user`,
+`endpoint`. Every write to it fails the export. `enabled: false` stops recording and KEEPS the log
+readable; removing `audit` deletes the log, and its history with it, on the next deploy.
+Deleting an audited table from code deletes its log on that deploy too.
+Recording needs a Xano plan that includes auditing; on another plan the setting deploys and records nothing.
 A **column `default` must stay within the BMP** — a 4-byte character (codepoint > U+FFFF,
 e.g. an emoji) is rejected at export; put such a value on an `input.<type>({ default })`.
 `input.*` mirrors `f.*` — every column type below is

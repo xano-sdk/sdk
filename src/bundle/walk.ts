@@ -3,8 +3,8 @@
  *
  * A stack is a `run[]` of {@link StackItemXdo} envelopes, and a statement that
  * nests carries its children under `context` — never under a single key. A
- * conditional stores `if.run` / `elif.run` / `else.run`, a try/catch reuses the
- * same three keys for `try` / `catch` / `finally`, a switch stores its cases
+ * conditional stores `if.run` / `elif.run` / `else.run`, a try/catch stores
+ * `try` / `catch` / `finally` under `if.run` / `else.run` / `then.run`, a switch stores its cases
  * under `elif.run` and its default under `else.run`, and every loop, group and
  * transaction stores a bare `context.run`.
  *

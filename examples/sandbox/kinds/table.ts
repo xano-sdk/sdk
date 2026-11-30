@@ -95,6 +95,34 @@ export const accessoryTable = table({
 });
 
 /**
+ * `audit` — record every insert, update, delete and truncate on this table.
+ * Xano keeps the history in a read-only `ex_kind_customers_audit` table that
+ * the deploy adds for you: never declare or register it. Read it in a stack with
+ * `auditLog(customerTable)` (see `dbQueryAuditLog` in `statements/db/query.ts`);
+ * every db write to it fails the export.
+ *
+ * - `mask`: the change is recorded, the value is not. Sensitive and password
+ *   fields are always masked.
+ * - `exclude`: left out of the record entirely.
+ * - A name matches a field at any depth, or a dotted path (`"profile.phone"`)
+ *   exactly. A name that matches no field fails the export, since a typo would
+ *   record the value it meant to hide.
+ *
+ * `audit: { enabled: false }` stops recording and keeps the history readable;
+ * removing `audit` deletes the log on the next deploy.
+ */
+export const customerTable = table({
+  name: "ex_kind_customers",
+  schema: {
+    name: f.text({ required: true }),
+    ssn: f.text(),
+    profile: f.object({ phone: f.text(), city: f.text() }),
+    notes: f.json(),
+  },
+  audit: { mask: ["ssn", "profile.phone"], exclude: ["notes"] },
+});
+
+/**
  * `publicSeed` — seed values that are MEANT to be seen: a demo login the UI
  * prints on its sign-in page. Naming the column here exempts only its seed
  * values from the `deploy --static` refusal, for every deploy path at once; the

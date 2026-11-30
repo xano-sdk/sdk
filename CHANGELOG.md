@@ -3,8 +3,32 @@
 All notable changes to [`@xano/sdk`](https://www.npmjs.com/package/@xano/sdk).
 
 This file is **generated** from the [GitHub releases](https://github.com/xano-sdk/sdk/releases)
-by `npm run changelog` — edit the release, not this file. Each entry summarizes
-one release and links to its full notes.
+each time one is published, so edit the release rather than this file. Each entry
+summarizes one release and links to its full notes.
+
+---
+
+## 1.0.34 — Tables keep their change history
+
+_2026-11-30_ · [release notes](https://github.com/xano-sdk/sdk/releases/tag/v1.0.34)
+
+Tables can now record their change history. Set `audit` on a `table()` and Xano keeps every insert, update and delete in a read-only log your function stacks read with `auditLog()`. Studio workspaces that already audit tables now pull into code that compiles and deploys back with that history intact.
+
+- `table({ audit })` records every change to a table
+- `auditLog(table)` reads the history, and nothing can write to it
+- Pulling a workspace with audited tables works
+- The guides and CLI messages match what the CLI does today
+
+---
+
+## 1.0.33 — Engines download from the release CDN
+
+_2026-11-28_ · [release notes](https://github.com/xano-sdk/sdk/releases/tag/v1.0.33)
+
+Local engines now download from Xano's release CDN. Nothing changes in how you run them, unless you had set `XANOSDK_ENGINE_RELEASES_URL`.
+
+- `--local` finds engine releases on cdn.xano.com
+- ⚠️ `XANOSDK_ENGINE_RELEASES_URL` names a release folder
 
 ---
 

@@ -616,6 +616,13 @@ type PagedEntry<E, Row extends string> = E extends PagingEnvelopeField
  */
 type Refused<E, M extends string> = E & { readonly error: M };
 
+/**
+ * A table a db write may target. An audited table's log (`auditLog(t)`) carries
+ * `__auditLogOf` and so fails this constraint: the log is read-only. A write
+ * that names the log by its name is refused at export instead.
+ */
+export type WritableTableRef = string | { name: string; guid?: string; readonly __auditLogOf?: never };
+
 /** The row keys the addons of a query graft (each `as`'s last segment). */
 type AddonAliases<A> = A extends readonly (infer H)[] ? (H extends { as: infer S extends string } ? AddonAlias<S> : never) : never;
 
@@ -1055,7 +1062,7 @@ export function dbGet<
   ) as DbResult<As, ApplyFilters<WithAddons<RowShapeOf<T, Cols>, A> | null, Fs>>, args);
 }
 
-export interface DbDelArgs<T extends ObjectRef = ObjectRef> extends StatementOptions {
+export interface DbDelArgs<T extends WritableTableRef = ObjectRef> extends StatementOptions {
   /**
    * SQL alias for the bound table (`context.dbo.as`), used to qualify columns.
    * Absent unless set — Xano writes it on some statements and not others, so it
@@ -1084,7 +1091,7 @@ const DB_DEL_KEYS = Object.keys({ disabled: 1, description: 1, mock: 1, asFilter
  * (Contrast `db.add`/`edit`/`patch`/`add_or_edit`, which each return the written
  * row and so bind the full record.)
  */
-export function dbDel<T extends ObjectRef>(args: DbDelArgs<T>): Statement {
+export function dbDel<T extends WritableTableRef>(args: DbDelArgs<T>): Statement {
   args = argsOrEmpty(args);
   assertNoWhere("s.db.del", args, '`s.db.bulk.delete({ table, where })` to delete the rows matching a condition');
   assertKnownKeys(`Statement "s.db.del"`, args, DB_DEL_KEYS);
@@ -1143,7 +1150,7 @@ export function dbHas<T extends ObjectRef, const As extends string = string,
 }
 
 export interface DbPatchArgs<
-  T extends ObjectRef = ObjectRef,
+  T extends WritableTableRef = ObjectRef,
   As extends string = string,
   Cols extends readonly OutputPath<ColsOf<T> | AddonAliases<A>>[] = readonly ColsOf<T>[],
   A extends readonly AddonSpec[] = readonly AddonSpec[],
@@ -1186,7 +1193,7 @@ const DB_PATCH_KEYS = Object.keys({ disabled: 1, description: 1, mock: 1, asFilt
  * Binds the **full post-patch row**, so it's branded with `as` +
  * the row shape for `InferResponse` (throws `NotFound`/404 when nothing matches). */
 export function dbPatch<
-  T extends ObjectRef,
+  T extends WritableTableRef,
   const As extends string = string,
   const Cols extends readonly OutputPath<ColsOf<T> | AddonAliases<A>>[] = readonly [],
   const A extends readonly AddonSpec[] = readonly [],
@@ -1560,7 +1567,7 @@ function nestedFields(cell: NestedCell, statement: string, path: string): DbFiel
 }
 
 export interface DbAddArgs<
-  T extends ObjectRef = ObjectRef,
+  T extends WritableTableRef = ObjectRef,
   As extends string = string,
   Cols extends readonly OutputPath<ColsOf<T> | AddonAliases<A>>[] = readonly ColsOf<T>[],
   A extends readonly AddonSpec[] = readonly AddonSpec[],
@@ -1621,7 +1628,7 @@ const DB_ADD_KEYS = Object.keys({ disabled: 1, description: 1, mock: 1, asFilter
  * row** (including the auto-assigned `id`/`created_at`), so it's branded with
  * `as` + the row shape for `InferResponse`. */
 export function dbAdd<
-  T extends ObjectRef,
+  T extends WritableTableRef,
   const As extends string = string,
   const Cols extends readonly OutputPath<ColsOf<T> | AddonAliases<A>>[] = readonly [],
   const A extends readonly AddonSpec[] = readonly [],
@@ -1645,7 +1652,7 @@ export function dbAdd<
 }
 
 export interface DbEditArgs<
-  T extends ObjectRef = ObjectRef,
+  T extends WritableTableRef = ObjectRef,
   As extends string = string,
   Cols extends readonly OutputPath<ColsOf<T> | AddonAliases<A>>[] = readonly ColsOf<T>[],
   A extends readonly AddonSpec[] = readonly AddonSpec[],
@@ -1716,7 +1723,7 @@ const DB_EDIT_KEYS = Object.keys({ disabled: 1, description: 1, mock: 1, asFilte
  * branded with `as` + the row shape for `InferResponse` (throws `NotFound`/404
  * when nothing matches). */
 export function dbEdit<
-  T extends ObjectRef,
+  T extends WritableTableRef,
   const As extends string = string,
   const Cols extends readonly OutputPath<ColsOf<T> | AddonAliases<A>>[] = readonly [],
   const A extends readonly AddonSpec[] = readonly [],
@@ -1760,7 +1767,7 @@ export function dbEdit<
  * of the db family.
  */
 
-export interface DbAddOrEditArgs<T extends ObjectRef = ObjectRef, As extends string = string> extends StatementOptions {
+export interface DbAddOrEditArgs<T extends WritableTableRef = ObjectRef, As extends string = string> extends StatementOptions {
   /**
    * Refuse to auto-wire request inputs the endpoint did not explicitly bind.
    *
@@ -1806,7 +1813,7 @@ const DB_ADD_OR_EDIT_KEYS = Object.keys({ disabled: 1, description: 1, mock: 1, 
 /** `db.add_or_edit <table>` — upsert a record by a field match (`mvp:dbo_addoreditby`).
  * Binds the **full upserted row** (`$inst->toArray()`, the edit-or-insert result),
  * so it's branded with `as` + the row shape for `InferResponse`. */
-export function dbAddOrEdit<T extends ObjectRef, const As extends string = string,
+export function dbAddOrEdit<T extends WritableTableRef, const As extends string = string,
   const Fs extends readonly FilterXdo[] = readonly [],
 >(
   args: DbAddOrEditArgs<T, As> & { asFilters?: Fs },
@@ -2319,7 +2326,7 @@ export function dbBulkDelete<const As extends string = string,
   >, args);
 }
 
-export interface DbBulkWriteArgs<T extends ObjectRef = ObjectRef, As extends string = string> extends StatementOptions {
+export interface DbBulkWriteArgs<T extends WritableTableRef = ObjectRef, As extends string = string> extends StatementOptions {
   /**
    * SQL alias for the bound table (`context.dbo.as`), used to qualify columns.
    * Absent unless set — Xano writes it on some statements and not others, so it
@@ -2339,7 +2346,7 @@ export interface DbBulkWriteArgs<T extends ObjectRef = ObjectRef, As extends str
  * Binds the **patched-row LIST** (the engine's `__self[]` row output), so it's
  * branded with `as` + the row-list shape for `InferResponse`. */
 export function dbBulkPatch<
-  T extends ObjectRef,
+  T extends WritableTableRef,
   const As extends string = string,
   const Fs extends readonly FilterXdo[] = readonly [],
 >(
@@ -2413,7 +2420,7 @@ type IncrementResult<Row, A, RT extends DbIncrementReturnType> = RT extends "cou
   : WithAddons<Row, A>[];
 
 export interface DbIncrementArgs<
-  T extends ObjectRef = ObjectRef,
+  T extends WritableTableRef = ObjectRef,
   As extends string = string,
   Cols extends readonly OutputPath<ColsOf<T> | AddonAliases<A>>[] = readonly ColsOf<T>[],
   A extends readonly AddonSpec[] = readonly AddonSpec[],
@@ -2493,7 +2500,7 @@ const DB_INCREMENT_KEYS = Object.keys({ disabled: 1, description: 1, mock: 1, as
  * column and changes nothing.
  */
 export function dbIncrement<
-  T extends ObjectRef,
+  T extends WritableTableRef,
   const As extends string = string,
   const Cols extends readonly OutputPath<ColsOf<T> | AddonAliases<A>>[] = readonly [],
   const A extends readonly AddonSpec[] = readonly [],

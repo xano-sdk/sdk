@@ -69,7 +69,8 @@ import {
   tableTrigger,
   workspaceTrigger,
 } from "../../kinds/trigger.js";
-import { SYSTEM_COLUMN_NAMES, elideSystemIndexes } from "../../kinds/table.js";
+import { SYSTEM_COLUMN_NAMES, elideSystemIndexes, unknownAuditNames } from "../../kinds/table.js";
+import type { FieldXdo } from "../../types/xdo.js";
 import type { IndexDef } from "../../kinds/table.js";
 import type { DatabaseActions, TriggerDef } from "../../kinds/trigger.js";
 import type { ToolsetType, TriggerInputObjType } from "../../kinds/trigger-inputs.js";
@@ -334,6 +335,42 @@ function apiGroupDocumentation(a: KindDecodeArgs): DefEntry | null {
   return documentationEntry(a, apiGroupScope(a.stored), (v) =>
     deepEqual(v, { require_token: false, token: "" }),
   );
+}
+
+/**
+ * A table's `audit` setting, when it is audited or keeps a log.
+ *
+ * Xano keeps a log after auditing is turned off, and the SDK adds the log to
+ * the deploy whenever `audit` is set, so a table with a log carries
+ * `audit: { enabled: false }` rather than nothing: without it the next deploy
+ * would delete the log. A mask or exclude name that matches no field any more
+ * (Xano lets a removed field's name stay) is dropped and reported, since the
+ * export refuses one.
+ */
+function tableAudit(a: KindDecodeArgs): DefEntry | null {
+  const stored = (a.stored.audit ?? {}) as { enabled?: unknown; mask?: unknown; exclude?: unknown };
+  const enabled = stored.enabled === true;
+  if (!enabled && !a.refs.hasAuditLog(a.stored.guid)) return null;
+  const lists = { mask: stringList(stored.mask), exclude: stringList(stored.exclude) };
+  const schema = (Array.isArray(a.stored.schema) ? a.stored.schema : []) as FieldXdo[];
+  const entries: DefEntry[] = enabled ? [] : [["enabled", lit(false)]];
+  for (const [list, names] of Object.entries(lists)) {
+    const stale = new Set(unknownAuditNames(schema, names));
+    for (const name of stale) {
+      a.ctx.problem(
+        "workspace-defect",
+        `\`audit.${list}\` names "${name}", which matches no field of the table (a field since removed) — dropped`,
+      );
+    }
+    const kept = names.filter((name) => !stale.has(name));
+    if (kept.length > 0) entries.push([list, lit(kept)]);
+  }
+  return ["audit", obj(entries)];
+}
+
+/** The names Xano reads from a stored list: strings, trimmed, blanks dropped. */
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string").map((v) => v.trim()).filter((v) => v !== "") : [];
 }
 
 /** `tag: [{tag}]` → `tags: ["…"]`, elided when empty. */
@@ -979,6 +1016,7 @@ export const KIND_DECODERS: readonly KindDecoder[] = [
           : null,
         plain(a.stored, "external", EMPTY_EXTERNAL),
         tableUsesXdo(a.stored) ? (["useXdo", lit(true)] as DefEntry) : null,
+        tableAudit(a),
         tags(a.stored),
       ]),
   },

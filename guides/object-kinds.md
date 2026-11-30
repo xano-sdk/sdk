@@ -48,7 +48,7 @@ tableTrigger({
   search: cmp(col("NEW.email"), "!=", c.text("")),
   stack: (t) => [
     // t.new("email") is typed to the row; t.action is the op; t.old is null (insert-only).
-    s.db.add({ table: auditLog, row: { email: t.new("email"), event: t.action } }),
+    s.db.add({ table: userEvents, row: { email: t.new("email"), event: t.action } }),
   ],
 });
 ```
@@ -145,8 +145,12 @@ the first real request
 with `ERROR_FATAL: <Type> does not exist`. It is not per host kind: the same call fails
 identically from a function that a query runs. `npx @xano/sdk export` refuses them outside a
 workflow test. `s.function.call`, `s.tool.call`, `s.middleware.call` and `s.addon.call` run
-from any stack, as does `s.function.run` — the ordinary way to invoke a function. To share
-logic between two endpoints, put it in a `defineFunction` and `s.function.run` it from both.
+from any stack, as does `s.function.run` — the ordinary way to invoke a function. They
+differ on failure: `s.function.run` raises the target's error, while `s.function.call` and
+`s.tool.call` bind the error envelope (`{ code, message, payload }`, typed
+`CallErrorEnvelope`) and the caller carries on at 200 — branch on `.code` before trusting the
+result. To share logic between two endpoints, put it in a `defineFunction` and
+`s.function.run` it from both.
 
 **`s.expect.to_match` takes a regex PATTERN, not text.** The engine runs it through PHP
 `preg_*`, which reads the first character as the delimiter — so a `c.text("^usr_.*$")` there
@@ -222,6 +226,11 @@ the presence roster shape, the at-least-once client contract — is in `llms/kin
   silent. Pass the server handle and a filled-in path (`room.getChannel({ room_id: 42 })`),
   never the template — a constant channel still carrying `{param}` throws at author time, and
   a constant server or channel naming nothing this workspace registers warns at export.
+- **`s.realtime.kick({ server, channel, authTable, authId, reason? })` removes one user from
+  one channel** — every socket of that identity leaves the filled-in channel path, through
+  the same `leave` trigger and presence event as a client `leave`. Unlike `publish` it is
+  **not** fail-soft: an unknown server or a missing identity fails the stack, since a kick
+  that silently did nothing would leave the member subscribed.
 
 **The superseded realtime layer.** Xano has had two realtime generations and they reuse the
 same words. `realtimeTrigger(...)` and `s.api.realtime_event(...)` belong to the old
@@ -277,7 +286,8 @@ query({
 **MCP prompts and resources** are their own kinds (`registerPrompts` /
 `registerResources`), exposed by listing them on an `mcpServer` — agents take tools only.
 A tool, prompt or resource can also carry the metadata MCP clients show: a `title`,
-`icons`, and on a tool, behavior `annotations` and an `output` schema.
+`icons` (each `src` an `https:` URL, a base64 `data:` image, or a repo file via `hostedFile(...)`), and on a tool, behavior
+`annotations` and an `output` schema.
 
 ```ts
 const summarize = prompt({
@@ -302,8 +312,11 @@ mcpServer({ name: "posts", tools: [searchTool], prompts: [summarize], resources:
 - **`s.mcp.elicit` re-runs the stack.** It asks the client's user mid-call; when they
   answer, the whole stack runs again from the top. Ask first, then act — `export()` warns
   when a write comes before an elicit. Clients older than MCP `2026-07-28` get
-  `{ action: "cancel" }`, so handle it. `s.mcp.progress` reports progress to a client that
-  asked for it.
+  `{ action: "cancel" }`, so handle it.
+- **`s.mcp.progress({ progress, total?, message? })` reports progress** to a client that asked
+  for it. Outside an MCP call, or for a client that sent no progress token, it does nothing,
+  so a function shared with an HTTP endpoint can call it unconditionally. Progress never goes
+  backwards: a lower `progress` is sent as the last one.
 
 **Background execution.** `s.function.run` and `s.ai.agent.run` take a `runtime` block
 (`{ mode: "async-shared" }`, or `"async-dedicated"` with `cpu`/`memory`/`timeout`/`maxRetry`)

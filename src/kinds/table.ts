@@ -608,6 +608,34 @@ export interface TableDef<Cols extends string = string, Row = unknown, Internal 
    *   seed: seedFile("./seed/user.json", import.meta.url), publicSeed: ["password"] })
    */
   publicSeed?: readonly string[];
+  /**
+   * Record every insert, update and delete on this table. Xano keeps the changes
+   * in a read-only `<name>_audit` table that the SDK adds to the deploy for you;
+   * read it in a stack with {@link auditLog} (`s.db.query({ table: auditLog(book) })`).
+   * Never declare that table yourself.
+   *
+   * - `enabled` (default `true`): `false` stops recording but keeps the log and
+   *   its history readable. Removing `audit` instead deletes the log on the next
+   *   deploy, and the history with it becomes unreadable.
+   * - `mask`: fields whose change is recorded without the value. Sensitive and
+   *   password fields are always masked.
+   * - `exclude`: fields left out of the record entirely.
+   *
+   * A name in `mask` or `exclude` is a field name, matched at any depth, or a dotted
+   * path (`"profile.phone"`) matched exactly. A name that matches no field fails
+   * the export, since a typo would record the value it meant to hide.
+   *
+   * @example
+   * table({ name: "customer", schema: { name: f.text(), ssn: f.text() }, audit: { mask: ["ssn"] } })
+   */
+  audit?: TableAudit;
+}
+
+/** A table's audit setting. See {@link TableDef.audit}. */
+export interface TableAudit {
+  enabled?: boolean;
+  mask?: readonly string[];
+  exclude?: readonly string[];
 }
 
 export interface IndexXdo {
@@ -643,6 +671,8 @@ export interface TableXdo {
   sql_name: string;
   use_xdo: boolean;
   market_item: { id: number; version: number; guid: string };
+  /** Present only on an audited table. */
+  audit?: { enabled: boolean; mask: string[]; exclude: string[] };
 }
 
 /** Normalize either schema authoring form into a flat `ColumnDef[]`. */
@@ -1213,6 +1243,44 @@ function assertOwnPrimaryKey(def: TableDef): void {
   );
 }
 
+/** Every field of an encoded schema at any depth, by name and dotted path. Nothing below a `json` field. */
+function fieldPaths(schema: readonly FieldXdo[], prefix = ""): Array<{ name: string; path: string }> {
+  return schema.flatMap((field) => {
+    const path = prefix + field.name;
+    const children = field.type === "json" ? [] : ((field as { children?: FieldXdo[] }).children ?? []);
+    return [{ name: field.name, path }, ...fieldPaths(children, `${path}.`)];
+  });
+}
+
+/**
+ * The names in an audit `mask` or `exclude` list that match no field of the
+ * schema: a bare name matches a field at any depth, a dotted name an exact path.
+ */
+export function unknownAuditNames(schema: readonly FieldXdo[], names: readonly string[]): string[] {
+  const fields = fieldPaths(schema);
+  return names.filter((name) => !fields.some((field) => (name.includes(".") ? field.path === name : field.name === name)));
+}
+
+/**
+ * Each `audit.mask` / `audit.exclude` name must match a field: a bare name at any
+ * depth, a dotted name as an exact path. Nothing downstream checks this on a
+ * deploy, and a misspelt mask records the value it was meant to hide.
+ */
+function encodeAudit(def: TableDef, schema: readonly FieldXdo[]): TableXdo["audit"] {
+  const audit = def.audit as TableAudit;
+  const lists = { mask: [...(audit.mask ?? [])], exclude: [...(audit.exclude ?? [])] };
+  for (const [list, names] of Object.entries(lists)) {
+    const [name] = unknownAuditNames(schema, names);
+    if (name !== undefined) {
+      throw new Error(
+        `table "${def.name}": \`audit.${list}\` names "${name}", which matches no field. ` +
+          `Use a field name (matched at any depth) or a dotted path such as "profile.phone".`,
+      );
+    }
+  }
+  return { enabled: audit.enabled ?? true, ...lists };
+}
+
 export function encodeTable(def: TableDef): TableXdo {
   if (!def.name) throw new Error("table: `name` is required.");
   assertIndexShape(def);
@@ -1224,7 +1292,7 @@ export function encodeTable(def: TableDef): TableXdo {
   assertIndexColumns(def);
   assertIndexFieldTypes(def);
   assertOwnPrimaryKey(def);
-  return {
+  const xdo: TableXdo = {
     name: def.name,
     description: def.description ?? "",
     docs: def.docs ?? "",
@@ -1245,6 +1313,8 @@ export function encodeTable(def: TableDef): TableXdo {
     use_xdo: def.useXdo ?? false,
     market_item: { id: 0, version: 0, guid: "" },
   };
+  if (def.audit !== undefined) xdo.audit = encodeAudit(def, xdo.schema);
+  return xdo;
 }
 
 export const tableKind: ObjectKind<TableDef, TableXdo> = {

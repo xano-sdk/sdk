@@ -12,8 +12,8 @@ code, and (2) give agents concrete, verified usage examples to learn from.
 
 | Area | Count | Location |
 |---|---|---|
-| Statements (`s.*`) | 221 | `statements/**` |
-| Value filters (`fl.*`) | 226 | `filters/**` |
+| Statements (`s.*`) | 230 | `statements/**` |
+| Value filters (`fl.*`) | 246 | `filters/**` |
 | Field types (`f.*`) | 24 | `fields/**` |
 | Value constructors (`c.*`, `ref`, `inp`, `col`, `auth`, `expr`, …) | 25 | `values/**` |
 | Object kinds (`table`, `query`, `trigger`, `agent`, `workflowTest`, …) | 17 | `kinds/**` |

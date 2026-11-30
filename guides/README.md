@@ -14,10 +14,10 @@ typed, so your editor's autocomplete is usually the faster lookup — tab-comple
 | [Authoring reference](authoring.md) | Tables and fields, statements, values, inputs, middleware, request history |
 | [CLI](cli.md) | Every command, the agent skill, shell completion, and what failures look like |
 | [Warning and error codes](codes.md) | Every code the CLI and the build emit, with what it means (generated) |
-| [Signing in & deploying](deploying.md) | Auth, ephemerals, `--static`, releasing to production, `npx @xano/sdk preflight` |
+| [Signing in & deploying](deploying.md) | Auth, deploying to the Xano Engine on this machine (the default) or an ephemeral, running on a workspace's exported data, sites and `--static`, releasing to production, `npx @xano/sdk preflight` |
 | [Environment & identity](environment.md) | Every environment variable, and how `xano.lock` pins identity |
 | [The typed frontend surface](typed-frontend.md) | Path resolution, input/response inference, bundle cost, the route manifest |
-| [Pulling an existing workspace](codegen.md) | What `npx @xano/sdk init --from` writes, how faithful it is, and how to read its report |
+| [Pulling an existing workspace](codegen.md) | `init --from`, `pull` and `generate`: decoding a workspace, ephemeral, Xano Engine, release or export bundle (with its data) into `xano/`, bringing the sites along, how faithful it is, and how to read its report |
 | [Reading a compiled bundle](bundle.md) | `@xano/sdk/bundle`: walking, hashing and diffing compiled JSON from your own tools |
 | [Coverage & agent grounding](coverage.md) | What's covered, what's out of scope, and the files agents read |
 

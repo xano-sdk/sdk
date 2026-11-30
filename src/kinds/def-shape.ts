@@ -51,7 +51,7 @@ const BY_KIND: Readonly<Record<string, Readonly<Record<string, Shape>>>> = {
   task: { schedule: "object[]", datasource: "string" },
   query: { cache: "object" },
   function: { cache: "object" },
-  table: { schema: "schema", index: "object[]", views: "object[]", autocomplete: "string[]" },
+  table: { schema: "schema", index: "object[]", views: "object[]", autocomplete: "string[]", audit: "object" },
   api_group: { canonical: "string", swagger: "boolean", cors: "object", documentation: "object" },
   agent: { tools: "list", llm: "object" },
   trigger: { datasources: "string[]", actions: "object" },

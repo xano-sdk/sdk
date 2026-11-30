@@ -310,6 +310,7 @@ Raised while a workspace compiles (`export`, `deploy`, `release`, …). A warnin
 | `db.addon-duplicate-alias` | …: two attached addons graft as "…" — the later overwrites the earlier on every row. |
 | `db.addon-unknown-column` | …: the attached … binds `out("…")`, but the rows it reads have no `…` column — the binding is null on every row, so the addon grafts nothing. |
 | `db.addon-unknown-input` | …: the attached … is passed `…`, which that addon does not declare — the engine drops it, so the addon runs with its input unset and grafts nothing. |
+| `db.audit-log-write` | trigger "…" is bound to … |
 | `db.bulk-update-partial-item` | …: `s.db.bulk.update` on table "…" is a full-row REPLACE, and these items omit … — each omitted column is written to its zero value ("" / 0 / null), not left… |
 | `db.edit-optional-input` | … "…": `…` writes … from optional, non-nullable …. |
 | `db.eval-unselected` | …: `eval` computes …, but `output` does not select … — `output` applies to the eval columns too, so … dropped from the result with no error (and `InferRespon… |

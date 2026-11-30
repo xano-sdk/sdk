@@ -123,7 +123,7 @@ only the keys each item carries, which is what "update these rows" almost always
 
 What each op binds decides your response type: `s.db.get` binds **`null`** on a miss (it does
 not throw — null-check it), `s.db.add`/`edit`/`patch` bind the **full written row** including
-auto-assigned `id`/`created_at`, `s.db.del` binds `null`, and `edit`/`del` **throw**
+auto-assigned `id`/`created_at`, `s.db.del` binds `null`, and `edit`/`patch`/`del` **throw**
 `NotFound` (404) when nothing matches. `InferResponse` derives all of that automatically.
 
 `s.db.query` mirrors the whole Xano query builder — `returnType`, `bind` joins, computed
@@ -250,7 +250,7 @@ the query returns a paging envelope the `items[]` offset is added for you. If an
 that column at runtime (Xano convention: prefix with `_`).
 
 **Values** — `c.int/text/bool/decimal/null/obj/array`, `c.now()`, `ref(var)`, `inp(input)`,
-`col(name)`, the context refs `auth(path?)`/`env(name)`/`setting(name)`/`sys.*()`,
+`col(name)`, the context refs `auth(path)`/`env(name)`/`setting(name)`/`sys.*()`,
 `out(name)` for a parent-row column in an addon input, and `toolset(path)` for the token
 and URL parameters bound while a tool runs under its toolset. `withFilters(value, fl.a(), fl.b())`
 attaches the value pipeline from a typed catalog of filters generated from the engine's own
@@ -277,8 +277,8 @@ sources.
   in the type and at runtime — an extra argument used to ride into the filter's arg list for
   the engine to ignore or fail on. `filter("name", …)` is the untyped escape. Seven filters the
   catalog under-declares stay variadic (`concat`, `index_by`, `get`, `array_merge`,
-  `array_merge_recursive`, `jwe_encode`, `jwe_decode`). The other 102 filters take **no**
-  arguments at all — they are emitted `()`, so `fl.abs(x)` is a compile error rather than an
+  `array_merge_recursive`, `jwe_encode`, `jwe_decode`), and `sprintf` takes any number. The
+  other 101 filters take **no** arguments at all — they are emitted `()`, so `fl.abs(x)` is a compile error rather than an
   argument silently shipped to an engine that does not accept one.
 - **`api.request` headers take a `{ "Name": value }` record**, values may be tagged:
   `headers: { "x-api-key": env("KEY") }`. Prefer a header over a `?key=` query param for a
@@ -324,11 +324,15 @@ sources.
   s.db.edit({ table, fieldValue: inp("id"), row: { clicks: withFilters(ref("current.clicks"), fl.add(c.int(1))) } }),
   ```
 
-  That pair is **not atomic** — concurrent writers can lose an increment, and no atomic
-  increment statement exists. A genuinely safe counter needs the arithmetic in the database
-  via `s.db.direct_query`, which in turn needs the table's *physical* Postgres name; that
-  name is assigned at import and is not knowable from a `table()` def, so it has to be
-  hardcoded after inspecting the deployed table. A typed path requires an engine change.
+  That pair is **not atomic** — concurrent writers can lose an increment. For a counter, a
+  stock level or a balance, use `s.db.increment`: it adds `value` to one `int`/`decimal`
+  column on every row its `where` matches, in one locked UPDATE, so nothing is lost under
+  concurrency. A negative `value` decrements, and a guard in the `where` is re-checked under
+  the row lock:
+
+  ```ts
+  s.db.increment({ table, where: expr(col("id"), "=", inp("id")), fieldName: "clicks", value: 1, as: "rows" }),
+  ```
 - **A JavaScript body is written as a function, not a `c.text` string.** The lambda
   statement (`s.lambda`) and eight filters (`fl.map`/`filter`/`some`/`every`/`find`/
   `findIndex`/`reduce`/`lambda`) run JavaScript against a small, closed set of injected
@@ -447,7 +451,8 @@ must hold, mark an object child `required: true` or check it with `s.preconditio
 
 **Validate input at the boundary.** Field types don't enforce arbitrary
 rules, and `s.precondition` raises a **status-bearing** error a client can detect via
-`res.ok` — unlike `s.throw`, which returns 200 with an error body. `error_type` picks the
+`res.ok` — unlike an `s.throw` with no `status`, which returns 200 with an error body
+(give `s.throw` a `status`, 100–599, and an uncaught throw answers with it). `error_type` picks the
 status: `badrequest`/`inputerror` → 400, `unauthorized` → 401, `accessdenied` → 403,
 `notfound` → 404, `toomanyrequests` → 429, `standard` (the default) → 500.
 
@@ -509,8 +514,8 @@ not also feeding it to `check_password`.
 
 A `middleware({...})` is reusable logic (`input`/`stack`/`response` + `resultStrategy:
 "merge"|"replace"` + `exceptionPolicy`). To run one, *attach* it with a host's
-`middleware: { pre, post }` field on `query`/`apiGroup`/`defineFunction`/`task`/`tool`
-(not triggers). Prefer a def handle over a bare name, the same rule as `auth`/`apiGroup`
+`middleware: { pre, post }` field on `query`/`apiGroup`/`defineFunction`/`task`/`tool`/
+`prompt`/`resource`/`realtimeServer`/`realtimeChannel`/`realtimeMessage` (not triggers). Prefer a def handle over a bare name, the same rule as `auth`/`apiGroup`
 references; `{ middleware: mw, active: false }` keeps an entry but disables it.
 
 ```ts
@@ -554,7 +559,9 @@ query({
   happened by the time the override lands.
 - A `resultStrategy: "replace"` middleware attached `post` rewrites the response at runtime,
   which `InferResponse` can't see — declare `responseShape` on the endpoint.
-- `workspaceConfig` also carries `realtime`, `documentation`, and `swagger`. `realtime` is
+- `workspaceConfig` also carries `realtime`, `documentation`, and `swagger` (plus the
+  workspace-wide `preferences`, `settings`, `defaults`, `use_custom_names` and
+  `datasource_live`). `realtime` is
   server-shaped and carried verbatim rather than authored — it is the **legacy**
   workspace-level block, not the realtime primitives you author. `documentation` is the
   authored gate on the hosted docs (omit it to leave the target's alone), and `swagger` is a
@@ -618,8 +625,10 @@ single scalar `history` field: `false` off, `true` on at the default depth, a **
 capture depth (statement executions recorded per record, *not* records retained), `"all"` =
 unlimited. **Omitting it inherits**; any value stops inheriting. Inheritance resolves
 **object → container → workspace** (a query from its API group, a tool from its
-toolset/agent, everything else straight from the workspace). Per-kind defaults when
-inheriting: query / task / tool capture **on**; function / trigger / middleware **off**.
+toolset/agent, a realtime message from its channel and server, everything else straight
+from the workspace). Per-kind defaults when inheriting: query / task / tool capture **on**;
+function / trigger / middleware **off**; realtime message history is **off** unless a
+realtime server or channel turns it on.
 `workspaceConfig.history` is wholesale in the same way the middleware map is.
 
 ```ts
@@ -853,6 +862,36 @@ no Xano identity to present.
 
 
 
+## Audit history
+
+Give a table `audit` and Xano records every insert, update, delete and truncate on it, in a
+read-only `<table>_audit` table:
+
+```ts
+const customer = table({
+  name: "customer",
+  schema: { name: f.text(), ssn: f.text(), notes: f.json(), profile: f.json() },
+  audit: { mask: ["ssn", "profile.phone"], exclude: ["notes"] },
+});
+
+// Read the history like any table; every write to it fails the export.
+s.db.query({ table: auditLog(customer), sort: [{ sortBy: "id", dir: "desc" }], as: "changes" });
+```
+
+Each row says what happened (`op`: `insert`, `update`, `delete`, `truncate`, or `system` for a
+change to the table's audit setting itself), to which record (`record_id`), which fields
+changed (`changed`), the record before and after (`old`, `new`), who and where it came from
+(`source`, `user`, `endpoint`), and the database side of it (`tx_id`, shared by events
+committed together; `db_user`, `app_name`, `client_addr`). `mask` records that a field changed without its value
+(sensitive and password fields always are); `exclude` leaves a field out. A name in either
+list matches a field at any depth, or a dotted path (`"profile.phone"`) exactly, and a name
+that matches no field fails the export.
+
+Never declare `customer_audit` yourself: the deploy adds it. `audit: { enabled: false }` stops
+recording and keeps the history readable. Removing `audit`, or deleting the table, deletes the
+log on the next deploy. Recording needs a Xano plan that includes auditing. A pull from Xano
+carries a table's audit setting, and reads of its log come back as `auditLog(table)`.
+
 ## Seed data
 
 Give a table `seed` rows and they ship into the database on deploy — so a fresh
@@ -904,7 +943,9 @@ seed: seedFile("./products.seed.json", import.meta.url),
 ```
 
 The path resolves against the file that declares the table, and it is read with `node:fs`
-at deploy time. Note the tradeoff: inline rows are typed against the table schema at compile
+at deploy time. A **file** column seeds from a repo file the same way:
+`logo: hostedFile("./logo.png", import.meta.url)` uploads it and the row stores each backend's
+own copy. A release carries no file bytes, so `release create` refuses such rows. Note the tradeoff: inline rows are typed against the table schema at compile
 time, while a `seedFile`/thunk seed is opaque to the typechecker — `npx @xano/sdk export`/`deploy`
 validates it instead, naming the row index, the offending column and the table's known
 columns. A thunk (`seed: () => import("./products.seed.json")`) also works and is

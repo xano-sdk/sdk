@@ -21,6 +21,7 @@ import { PAYLOAD_ARRAY_KEYS } from "../workspace/export.js";
 import { omissionSeverity, UNSUPPORTED_SECTIONS } from "./omissions.js";
 import { reportObjectLabel } from "./labels.js";
 import { isOsMetadataRow } from "../kinds/knowledge.js";
+import { auditLogName } from "../kinds/audit-log-name.js";
 
 export { DecodeContext, ImportCollector, SDK_MODULE, CODEGEN_MODULE } from "./context.js";
 export { DecodeReport } from "./report.js";
@@ -188,6 +189,40 @@ export function decodeBundle(
         `reference file "${path.replace(/^knowledge-refs\/[^/]+\//, "")}" is binary operating-system metadata a file ` +
         `manager left in the folder — not written to the tree, as an export never ships it`,
     });
+  }
+
+  // An audited table's log is never a def: its table's `audit` setting brings
+  // it back on export. Two logs cannot be expressed that way, and the next
+  // `--keep-data` deploy removes each one, so both are named with the fix.
+  for (const log of refs.all()) {
+    if (log.auditSource === undefined) continue;
+    const source = refs.lookup(log.auditSource);
+    const object = reportObjectLabel("table", log.name);
+    if (source === undefined) {
+      ctx.report.add({
+        category: "workspace-defect",
+        object,
+        detail:
+          "the audit log of a deleted table: Xano keeps it readable, but a log deploys only with its table, so it " +
+          "is not carried into the tree and the next `deploy --keep-data` removes it. Export its rows first if the " +
+          "history matters",
+      });
+    } else if (log.name !== auditLogName(source.name)) {
+      ctx.report.add({
+        category: "workspace-defect",
+        object,
+        detail:
+          `the audit log of table "${source.name}", which Xano had to name "${log.name}" because another table ` +
+          `took "${auditLogName(source.name)}". Rename that table in Xano and pull again: the SDK names a log ` +
+          `after its table, so this one is not carried into the tree`,
+      });
+    } else {
+      ctx.report.add({
+        category: "expected-omission",
+        object,
+        detail: `the audit log of table "${source.name}": carried by that table's \`audit\` setting and read as \`auditLog(...)\``,
+      });
+    }
   }
 
   // A key this SDK has never seen is the "anything Xano ships after this release"

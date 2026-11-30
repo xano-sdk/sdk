@@ -1,6 +1,6 @@
 {
   "name": "xanosdk",
-  "version": "1.0.33",
+  "version": "1.0.34",
   "description": "TypeScript SDK that compiles a typed Xano workspace into the importable packageExport JSON bundle.",
   "coverage": {
     "objectKinds": {
@@ -10629,7 +10629,7 @@
           ]
         }
       ],
-      "description": "Move this project's pinned engine to the latest release (or `--version <v>`, downgrades included), download it, and restart the project's running engine on it — the restarted engine starts empty, so the next deploy seeds it. Writes package.json: commit it"
+      "description": "Move this project's pinned engine to the latest release (or `--version <v>`, downgrades included), download it, and restart the project's running engine on it — the restarted engine starts empty, so the next deploy seeds it (a project on its own data in `xano/data` keeps its rows). Writes package.json: commit it"
     },
     {
       "command": "lock import",

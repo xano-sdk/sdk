@@ -20,6 +20,14 @@ xano/
 └── index.ts      workspace("my-app").registerTables([...]).registerFunctions([...])…
 ```
 
+Every other kind gets a directory of its own the same way (`task/`, `middleware/`, `tool/`,
+`prompt/`, `resource/`, `mcp_server/`, `knowledge/`, `microservice/`, `workflow-test/`,
+`addon/`). Beside the source, a scaffolded `xano/` also holds `xano.lock` (object identity —
+commit it), `routes.gen.ts` (the route manifest the frontend reads), `lambdas/` (lambda bodies,
+type-checked under their own `tsconfig.json`), `.env.example` (env var names), `EXAMPLE.md` on
+a fresh `init`, and the gitignored `.env`, `.secrets.json` and `data/` when they exist. See
+[The scaffolded project](scaffold.md#scripts-and-the-files-beside-the-source).
+
 Objects nest under whatever owns them. Anything with children — an API group, a
 realtime server, a channel — is a file named for itself sitting *beside* the folder
 holding its children, so `chat.ts` opens in a tab you can tell apart and a group with

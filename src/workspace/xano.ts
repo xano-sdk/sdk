@@ -44,6 +44,8 @@ import {
 import type { CanonicalSource, LockEntry, LockExportContext } from "../lock/lock.js";
 import type { FunctionDef } from "../function/define.js";
 import type { TableDef } from "../kinds/table.js";
+import { encodeAuditLog, hasAuditLog } from "../kinds/audit-log.js";
+import { auditLogName } from "../kinds/audit-log-name.js";
 import type { KnowledgeDef } from "../kinds/knowledge.js";
 import type { ResolvedKnowledge } from "./knowledge.js";
 import type { HostedFileResolver } from "./hosted-file.js";
@@ -166,6 +168,7 @@ import {
   checkKnowledge,
   checkRealtimePublish,
   checkTriggerBindings,
+  checkAuditLogWrites,
   checkTriggerAbsentSideReads,
   checkMcpTriggerResponseKeys,
   checkPasswordInputHashing,
@@ -654,6 +657,30 @@ export class Xano {
   }
 
   /**
+   * The log row each audited table brings, after every table. A log is never
+   * authored, so a table that takes a log's name is refused here: two tables
+   * cannot share one name, and the engine would rename the log out of reach of
+   * every reference to it.
+   */
+  private auditLogEntries(dbo: readonly Record<string, unknown>[]): Record<string, unknown>[] {
+    const names = new Set(dbo.map((row) => row.name));
+    return this.tableDefs.flatMap((def, i) => {
+      if (!hasAuditLog(def)) return [];
+      const logName = auditLogName(def.name);
+      if (names.has(logName)) {
+        throw new Error(
+          `table "${logName}" takes the name of the audit log of table "${def.name}". Xano keeps an audited ` +
+            `table's changes in a read-only "${logName}" table that the SDK adds for you: rename this table, or ` +
+            `read the log with \`auditLog(${def.name})\` if that is what it was meant to be.`,
+        );
+      }
+      const source = dbo[i]!;
+      const log = encodeAuditLog({ name: def.name, guid: String(source.guid) });
+      return [{ ...log, guid: deriveGuid("dbo", logName), import: { mode: "standard" } }];
+    });
+  }
+
+  /**
    * @internal The entry `def` becomes in the bundle a registry holding only it
    * exports — what `emit` and `xanosdk compile` print. Registered first, so the
    * def is validated exactly as a `register*` call validates it; the encoder's
@@ -1045,7 +1072,8 @@ export class Xano {
     // Encode tables now that the workspace `use_xdo` is known: a table without an
     // explicit `useXdo` inherits the workspace default, so the two stay in sync.
     if (this.tableDefs.length > 0) {
-      sections[getKind("table").payloadKey as PayloadArrayKey] = this.tableDefs.map((def) => this.encodeTableEntry(def));
+      const dbo = this.tableDefs.map((def) => this.encodeTableEntry(def));
+      sections[getKind("table").payloadKey as PayloadArrayKey] = [...dbo, ...this.auditLogEntries(dbo)];
     }
     const knowledgeWarnings =
       options.knowledge !== undefined && options.knowledge.length > 0 ? this.fillKnowledge(sections, options.knowledge) : [];
@@ -1230,6 +1258,7 @@ export class Xano {
     checkRealtimeJoinDeliver(sections, bag);
     // A trigger attached to no object: it deploys, and then never fires.
     checkTriggerBindings(sections, bag);
+    checkAuditLogWrites(sections, bag);
     checkTriggerAbsentSideReads(sections, bag);
     checkMcpTriggerResponseKeys(sections, bag);
     // A `ref()` naming a variable nothing binds: a clean bundle and a 500.

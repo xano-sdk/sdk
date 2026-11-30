@@ -23,12 +23,18 @@ trial) is a source too, and the one that carries the data: `init --from <bundle.
 the code as above and puts the workspace's records, stored files and instance secrets in
 `xano/data/`, which `deploy --local` then runs the engine on
 ([From a workspace exported from Xano](deploying.md#from-a-workspace-exported-from-xano)).
+It needs no Xano login. With no directory named, the project is written to a new one named
+after the exported workspace, never the current directory. A target whose `xano/data/` already
+holds data is refused rather than written over, and so are `--branch`, `--with-sites` and
+`--profile`, which do not apply to one workspace's data. When the export left some stored files
+out, the run warns: those still read from the hosted storage, which goes with the hosted
+instance.
 
 Everything else about the project is unchanged: `--framework` (`react`, `svelte` or `none`), the
 theme flags, `--no-agents-md` and `--web` mean the same thing here as they do without `--from`.
 The flags that describe the pull itself — `--report`, `--skip-roundtrip`, `--branch`,
-`--no-secrets` and `--origin` — are refused without it rather than silently ignored, as is
-`--yes` without `--from` or `--force`.
+`--no-secrets`, `--exclude`, `--no-sites`, `--with-sites` and `--origin` — are refused without
+it rather than silently ignored, as is `--yes` without `--from` or `--force`.
 
 The target directory decides what is written around `xano/`, as it does for a plain
 [`init`](scaffold.md#no-frontend-and-existing-apps):
@@ -54,6 +60,9 @@ backend, as `npx @xano/sdk site pull` does on its own (see "Pulling a site's liv
 [deploying](deploying.md)): one site is `frontend/` with the site named in `package.json`, several
 are `frontend/<site>/`. It lists what it will write and confirms, keeps an app folder that is
 already there, and never touches `xano/`. `--no-sites` skips it (`--with-sites` is still accepted).
+When the sites will be pulled and the workspace has any, a new project gets no starter app:
+`frontend/` holds the sites' live code instead, and the run says so. `--framework` or a
+frontend-only flag asks for the starter anyway, and `--no-sites` writes the starter and no sites.
 Off a terminal without `--yes` the backend is pulled and the sites are skipped with a note to run
 `site pull`. Other sources have no sites.
 
@@ -123,6 +132,26 @@ back a plausible tree built from something other than what was asked for:
   logic it was deployed with, and a bundle file is one archive already exported from one
   branch. Re-export, or deploy from the branch you want, instead.
 
+### Leaving microservices out
+
+`--exclude microservice` on `init --from`, `pull` or `generate` leaves the workspace's
+microservices out of the tree. `init --from` and `pull` record the choice in `package.json`:
+
+```json
+{ "xanosdk": { "@xano/sdk": { "exclude": ["microservice"] } } }
+```
+
+From then on every pull, `workspace diff` and release reads the workspace without them, so
+they are neither reported as unexpected nor touched: a merge leaves the workspace's own
+microservices as they are. `XANOSDK_EXCLUDE=microservice` does the same for every command run
+with it, without recording anything.
+
+- A compile leaves out any microservice the tree still registers (one pulled before the
+  exclusion), with a notice naming them. It is not a `--strict` failure.
+- `--prune` and `--replace` are refused while the project excludes a kind: both delete what
+  the release does not carry, which would include the workspace's own microservices.
+- `--exclude` takes only `microservice`; any other value is refused.
+
 ## The generated tree
 
 Inside, `xano/` is shaped the way the workspace is: one directory per kind, with each
@@ -148,6 +177,13 @@ they agree. And two objects that reference each other — a pair of tables joine
 two functions that call each other — can't both be declared first, so the second reference
 is a `{name, guid}` const hoisted to the top of the file (`const OrdersRef = {…}`) instead of
 an import that would close a cycle. Only the guid is ever read, so it binds exactly.
+
+An **audited table** comes back with its `audit` setting (`enabled: false` when auditing is off
+but the log is kept, so the next deploy does not delete it). Its `<table>_audit` log is not
+written as a table: every reference to it prints as `auditLog(<table>)`, and the log's identity
+is pinned in `xano.lock`, so a deploy keeps the live log. A `mask` or `exclude` name left over
+from a removed field is dropped and reported, and a log whose table was deleted, or that Xano
+renamed because another table took its name, is reported as a workspace problem with the fix.
 
 `xano/README.md` also lists objects that were **already empty in the source** — an
 endpoint someone created and never filled in pulls as a def with no `stack`, which looks
@@ -221,10 +257,14 @@ over a `xano/` no decode wrote follows the same rules.
 > ⚠️ **`xano/` is your source once pulled — commit it.** A refresh overwrites the files it
 > decodes, so commit before one (an existing `xano/` that isn't a previous pull is a clash, and
 > needs `--force`).
-> It carries schema only — no table rows or stored files.
+> Pulled from a running backend or a bundle `.json`, it carries schema only — no table rows or
+> stored files (an export `.tar.gz` is the source that brings data, into `xano/data/`).
 > `npx @xano/sdk deploy` sends it to the Xano Engine on this machine (`--ephemeral`: a disposable
-> ephemeral environment) as a *full replace*;
-> `npx @xano/sdk promote <release>` or `npx @xano/sdk deploy --to workspace` merges it into your real
-> workspace. Workspace env vars are declared by name only — their values never enter the tree.
+> ephemeral environment) as a *full replace*, unless `--keep-data` (which `npm run xano:deploy`
+> passes) — and a project with its own data in `xano/data/` is always merged into, never
+> replaced; `npx @xano/sdk promote <release>` or `npx @xano/sdk deploy --to workspace` merges it
+> into your real workspace. Workspace env vars are declared by name in committed source; the
+> values the source carries land only in the gitignored `xano/.env` (and documentation tokens in
+> `xano/.secrets.json`), and `--no-secrets` writes neither.
 
 ---

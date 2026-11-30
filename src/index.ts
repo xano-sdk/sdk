@@ -485,7 +485,10 @@ export type {
   IndexLang,
   ViewDef,
   ViewXdo,
+  TableAudit,
 } from "./kinds/table.js";
+export { auditLog } from "./kinds/audit-log.js";
+export type { AuditLogTable } from "./kinds/audit-log.js";
 export { query, toSearchParams } from "./kinds/query.js";
 export type { UrlLike, SearchParams, SearchParamsMembers } from "./util/web-globals.js";
 export type {

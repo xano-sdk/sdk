@@ -305,6 +305,7 @@ export type DiagnosticCode =
   | "db.addon-duplicate-alias"
   | "db.addon-unknown-input"
   | "db.bulk-update-partial-item"
+  | "db.audit-log-write"
   | "db.eval-unselected"
   | "db.filter-operand-invalid"
   | "db.internal-column-read"

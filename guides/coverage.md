@@ -4,7 +4,7 @@ What Xano SDK covers against the engine catalog, what is deliberately out of sco
 
 ## Coverage & scope
 
-Xano SDK emits only (the engine imports/executes). Fidelity is proven by deep-equal against
+Xano SDK compiles your workspace (and decodes one on a pull); the engine imports and executes it. Fidelity is proven by deep-equal against
 the real Xano engine golden fixtures, and a coverage report prints on every test run.
 
 | Surface | Coverage |
@@ -35,15 +35,17 @@ runtime (Xano SDK only compiles), and generating engine-side numeric ids/timesta
 (Object guids and canonicals *are* handled — deterministically derived or frozen via
 `xano.lock`.)
 
-**Deferred (by design)** — folder auto-discovery, and the `service` / `vault` / `branch`
-payload sections. (Round-trip decompile is no longer deferred: that is
+**Deferred (by design)** — folder auto-discovery, and the `service` / `branch` payload
+sections. (The `vault` section is emitted: it carries the files `hostedFile(...)` uploads.) (Round-trip decompile is no longer deferred: that is
 `npx @xano/sdk init --from`, in [Pulling an existing workspace](codegen.md); nor is `workflow_test` — it is a
 first-class kind, see `workflowTest` in [Object kinds](object-kinds.md).) `InferResponse`
-auto-derivation covers the object-literal and single-`db`-variable cases (matching the engine's
-static walk), and follows a CALL into the object it invokes (`s.function.call`/`.run`,
-`s.tool.call`, `s.api.call` given a def handle bind the target's own `InferResponse`);
-a response variable produced inside control flow or `set_var`, and addon/related-field
-keys, resolve to `unknown` — declare `responseShape` for those.
+auto-derivation covers object literals, `c.*` constants, `db` variables, `s.set_var`, filter
+chains (folded into the type) and typed addons merged onto a row, and follows a CALL into the
+object it invokes (`s.function.run` and `s.api.call` given a def handle bind the target's own
+`InferResponse`; `s.function.call` and `s.tool.call` bind it unioned with `CallErrorEnvelope`,
+since they hand back a failure instead of raising). A value built inside control flow or by a
+lambda, and an addon named by a bare string, resolve to `unknown` — declare `responseShape`
+for those.
 
 ## Agent grounding
 
@@ -60,12 +62,15 @@ can learn the SDK without reading source:
   client pays to import a def, an index of exact error strings, and the legacy names a
   pulled workspace carries), read only when that surface
   is in play. **`llms-full.txt`** is all
-  of them concatenated, for a reader that wants one file rather than two.
+  of them concatenated, for a reader that cannot open files.
 - **`manifest.json`** — the exhaustive reference tier, reached by targeted lookup (grep or
-  `jq` one entry; never read it whole). Every object kind (factory, `Xano.register*` method,
-  payload key), every statement surface (the `s.<path>` accessor, stored `mvp:` name, and a
-  typed field schema for the 161 declarative statements), the value constructors, the tag
-  catalog, the filter catalog, and every CLI command and flag — plus live coverage counts.
+  `jq` one entry; at ~85k tokens, never read it whole). Every object kind (factory,
+  `Xano.register*` method, payload key), every field type (`fieldTypes`), every statement
+  surface (the `s.<path>` accessor, stored `mvp:` name, and a typed field schema for the 161
+  declarative statements), the value constructors and tag catalog (`values.tags`), the filter
+  catalog, and every CLI command and flag (`cli`, `cliGlobalFlags`) — plus live coverage counts.
+  `statements` and `filters` are arrays: select an entry
+  (`jq '.statements[] | select(.sPath=="db.get")'`), don't index by name.
 
 Both derive from the SDK's own sources of truth (so they can't drift), regenerate with
 `npm run manifest`, and are available at runtime via `buildManifest()` / `renderLlmsTxt()`,

@@ -379,6 +379,9 @@ function candidates(refs: RefIndex, payload: Record<string, unknown>): Candidate
       // Only objects the index recognised are placed. It already reported the
       // ones it could not identify, so silence here is not silence overall.
       if (!object || object.kind !== decoder.name) continue;
+      // An audited table's log is carried by its table's `audit` setting, and
+      // read as `auditLog(table)`: never a def of its own.
+      if (object.auditSource !== undefined) continue;
       out.push({
         object,
         stored,

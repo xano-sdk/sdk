@@ -1,4 +1,4 @@
-# xanosdk v1.0.33
+# xanosdk v1.0.34
 
 > TypeScript SDK that compiles a typed Xano workspace into the importable packageExport JSON bundle.
 
@@ -22,7 +22,7 @@ Not authorable here: branch, market_item, realtime_channel (legacy; author realt
 Per-surface detail is in the topic files below: open the one whose condition matches the task.
 Per-entry detail (a statement's field schema with engine defaults, a filter's full argument
 list, the `storedName` mapping) is in the shipped `manifest.json` — do a TARGETED lookup;
-it is ~80k tokens, so never read it whole. A program imports it as `@xano/sdk/manifest.json`
+it is ~85k tokens, so never read it whole. A program imports it as `@xano/sdk/manifest.json`
 (Node ESM needs `with { type: "json" }`). Its top-level keys are `name`, `version`, `description`, `coverage`, `values`, `objectKinds`, `fieldTypes`, `statements`, `filters`, `cli`, `cliGlobalFlags`. `statements` and `filters` are ARRAYS, not maps — SELECT, do not index:
   jq '.statements[] | select(.sPath=="db.get")' manifest.json
   jq '.filters[]    | select(.name=="json_decode")' manifest.json
@@ -49,7 +49,7 @@ plain file read resolves them at the version you have.
 - [Statement runtime behavior](llms/statements-runtime.md): Read when you need to know what a statement's `as:` output holds, or why a bound variable is not the shape expected.
 - [Auth, cross-object calls, and microservices](llms/statements-calls.md): Read when the stack authenticates or verifies a webhook (recipes here), calls another object (`s.function.run`, `s.api.request`, `s.tool.call`), sends email (`s.util.send_email`), or reaches a microservice.
 - [Value catalog](llms/values.md): Read when you need a literal, a reference, or a tag you have not used before — `c.*`, `ref`, `inp`, `auth`, `col`, and what each one encodes to.
-- [Column and input types](llms/fields.md): Read when declaring a table column (`f.*`) or a function/query input (`input.*`) — a type's options and methods, and the `s.precondition` error/status contract. Also `table({ seed })` rows and `use_xdo`.
+- [Column and input types](llms/fields.md): Read when declaring a table column (`f.*`) or a function/query input (`input.*`) — a type's options and methods, and the `s.precondition` error/status contract. Also `table({ seed })` rows, `use_xdo`, and `table({ audit })` with `auditLog()`.
 - [Filter catalog](llms/filters.md): Read when piping a value through `fl.*` — the full catalog with each filter's argument types.
 - [Lambda bodies (JavaScript)](llms/lambda.md): Read when writing a JavaScript body, or weighing whether to reach for one at all — `lam.fn`, `fl.lambda`, `fl.reduce`, `s.lambda`; each surface binds a different set of identifiers.
 - [Lock file](llms/lock.md): Read when a `xano.lock` exists or should — renaming/pruning/importing identities, seeding the lock programmatically, or asking which commands write it.
@@ -301,6 +301,8 @@ Non-obvious authoring rules:
   `0.12345678` back as `0.12346`; `f.int` saturates at `9223372036854775807`
   instead of failing, both at HTTP 200. Hold money as a count of the smallest unit;
   exact bounds: `llms/fields.md`.
+- **An audited table's `<table>_audit` log is added for you** (`table({ audit: {} })`): never
+  declare it; read it with `auditLog(table)`. Details: `llms/fields.md`.
 - **Self-referencing tables** need the bare-name form: inside `tweets`'s own
   schema, write `f.tableRef("tweets", { type: "int" })` — the `const tweets`
   handle isn't assigned yet, so the handle form throws "used before declaration".

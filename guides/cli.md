@@ -32,8 +32,9 @@ npx @xano/sdk ai models --json --all              # …as JSON, retired models i
 
 npx @xano/sdk export ./xano/index.ts              # bundle to stdout
 npx @xano/sdk export ./xano/index.ts --out ws.json
-npx @xano/sdk export ./xano/index.ts --archive-out backend.tar.gz  # …the archive deploy uploads, byte for byte: workspace.json (compiled with its seed) + content/<table-guid>-<page>.json seed pages + vault/… hosted files; written 0600, deterministic for the same project; combine with --out for the bundle too; `-` and --check are refused
+npx @xano/sdk export ./xano/index.ts --archive-out backend.tar.gz  # …the archive deploy uploads, byte for byte: workspace.json (compiled with its seed) + content/<table-guid>-<page>.json seed pages + vault/… hosted files; written 0600, deterministic for the same project; the bundle still goes to stdout, or to --out; `-` and --check are refused
 npx @xano/sdk compile ./xano/functions/get-user.ts  # a single function's JSON
+npx @xano/sdk compile ./xano/functions/users.ts --export getUser  # …the named export, when the module exports several defs
 npx @xano/sdk routes ./xano/index.ts              # every route, realtime socket/channel and MCP server address (`paths` is an alias)
 
 npx @xano/sdk export ./xano/index.ts --strict     # CI: fail the build on any warning, don't just print it
@@ -49,7 +50,7 @@ npx @xano/sdk login                               # OAuth sign-in (once) — pic
 npx @xano/sdk login --paste                       # …when the browser can't reach this machine's 127.0.0.1 (remote shell, container, Codespace)
 npx @xano/sdk login --scope "<list>"              # request these OAuth scopes instead of the built-in set
 npx @xano/sdk login --profile staging             # sign in as a second named credential, leaving the others alone
-npx @xano/sdk <command> --profile staging         # act as that profile for one run (-p is the short form)
+npx @xano/sdk <command> --profile staging         # act as that profile for one run (-p is the short form); refused, like --config/--local-auth/--origin, when the only backend is a Xano Engine, which takes no Xano credential
 npx @xano/sdk workspace details                   # which instance/workspace am I bound to, and via which credential?
 npx @xano/sdk deploy ./xano/index.ts              # compile + import into the Xano Engine on this machine (the dev loop) → URL; no account needed
 npx @xano/sdk deploy ./xano/index.ts --ephemeral  # …or into a live ephemeral on Xano's cloud → URL
@@ -58,10 +59,12 @@ npx @xano/sdk deploy ./xano/index.ts --ephemeral --static ./frontend/dist --stat
 npx @xano/sdk deploy --bundle ws.json             # deploy an already-exported bundle
 npx @xano/sdk deploy ./xano/index.ts --open       # …and open the deployed URL in your browser
 npx @xano/sdk deploy ./xano/index.ts --ephemeral --expires-hours 8   # the ephemeral's TTL when this deploy creates it: 1–24 hours (default: 1)
-npx @xano/sdk deploy ./xano/index.ts --ephemeral --keep-data --static ./frontend/dist --static-host docs   # publish to a named static host — merge only: a replace deletes it, and a deploy creates only `default` (create `docs` in the dashboard first)
+npx @xano/sdk deploy ./xano/index.ts --ephemeral --keep-data --static ./frontend/dist --static-host docs   # publish to a named static host — merge only: a replace deletes it. An explicit --static-host must already exist (`site use docs --create` makes it); the site package.json names, or a frontend/<site>/ app, is created on first publish
 npx @xano/sdk deploy ./xano/index.ts --ephemeral --static ./frontend/dist --static-routing spa   # override URL resolution, spa|multipage (inferred from the bundle; rarely needed)
 npx @xano/sdk deploy ./xano/index.ts --ephemeral --static ./frontend/dist --static-source ./app-source.zip   # send this source archive (.zip/.tar.gz/.tgz) beside the build instead of the app folder it sends by default; the host keeps it as the build's original
-npx @xano/sdk deploy ./xano/index.ts --keep-data  # redeploy but keep table rows (merge instead of replace; seeds aren't re-written)
+npx @xano/sdk deploy ./xano/index.ts --keep-data  # redeploy but keep table rows (merge instead of replace; seeds aren't re-written); a project with its own data in xano/data always merges
+npx @xano/sdk deploy ./xano/index.ts --reset      # replace and re-seed, overriding --keep-data (refused for a project running on xano/data)
+npx @xano/sdk deploy ./xano/index.ts --ai-billing instance   # whose Xano account Xano AI usage on the Xano Engine is attributed to: user (you, the default) or instance (the instance owner); overrides `aiBilling` in package.json
 npx @xano/sdk env pull --from workspace   # fill xano/.env from a running backend (default: last deployed); lists what changes and confirms over an existing file (--yes off a terminal)
 npx @xano/sdk env set STRIPE_KEY --to workspace --yes   # set ONE env var on a running backend, value piped on stdin (no deploy; never printed)
 npx @xano/sdk env unset STRIPE_KEY --to local # clear one (--to workspace|ephemeral[:<name>]|local[:<name>]|tenant:<name>, default: last deployed)
@@ -73,7 +76,7 @@ npx @xano/sdk publish ./frontend/dist --to workspace --branch v2 --yes   # …on
 npx @xano/sdk publish ./frontend/dist --to workspace --static-source ./app-source.tar.gz --yes   # …with your own source archive kept beside the build (default: the app's folder, archived)
 npx @xano/sdk publish ./frontend/dist --no-static-source   # …the build alone, without the app's source
 npx @xano/sdk site list                    # the workspace's sites: addresses, Dev and Prod, the build each serves, which one this project names (--on <backend>)
-npx @xano/sdk site use shop --create       # name the site this project publishes to (package.json "staticHost"); --create makes it when missing
+npx @xano/sdk site use shop --create       # name the site this project publishes to (package.json "xanosdk"."@xano/sdk"."staticHost"); --create makes it when missing
 npx @xano/sdk site pull                    # each site's live code into frontend/ (Dev's build, else Prod's): one site is frontend/, several frontend/<site>/; lists and confirms (--yes)
 npx @xano/sdk site pull shop --force       # …only shop, replacing frontend/shop/ when it is there (kept otherwise); never touches xano/
 npx @xano/sdk site serve shop 136 --env prod   # serve an existing build on Dev or Prod, no upload (promote / roll back); asks before Prod (--yes)
@@ -91,7 +94,7 @@ npx @xano/sdk local mcp --stdio            # the bridge an agent's .mcp.json lau
 npx @xano/sdk local stop <name>            # stop one (--all: every one the SDK started, and what a crashed one left running)
 npx @xano/sdk local update                 # move this project's pinned engine to the latest (--version <v>: that one) and restart it — commit package.json
 npx @xano/sdk local cache list             # each cached engine version, its size, and the engines running on it
-npx @xano/sdk local cache clear            # remove every cached engine and its unpacked runtime (--version <v>: just that one); running ones are stopped first
+npx @xano/sdk local cache clear            # remove every cached engine and its unpacked runtime (--version <v>: just that one); running ones are stopped first (--legacy-runtime: remove the runtime copy earlier versions unpacked; asks, --yes)
 npx @xano/sdk local cache fetch            # download the latest engine (--version <v>: that one) into the cache, for an offline deploy later; no project or pin needed
 npx @xano/sdk ephemeral list                      # list your ephemeral environments (--all-workspaces spans every workspace; --json: { ephemerals: [...] })
 npx @xano/sdk ephemeral get <name>                # base URL, state, and expiry for one (<name> = the tenant name, e.g. ewap-8wz9-9e13, NOT the display name — `ephemeral list` shows it in bold)
@@ -104,8 +107,8 @@ npx @xano/sdk test list                           # list the tests a backend car
 npx @xano/sdk test run "<name>"                   # run one test by its name
 npx @xano/sdk test run-all --kind unit            # only one family (unit|workflow; default: both) — also on test list
 npx @xano/sdk test run-all --concurrency 4        # run 4 at once (default: 1); tests share the backend's database, so only when yours don't share state
-npx @xano/sdk impersonate                         # open what this project last deployed to in the builder (--guest = read-only; --url-only prints the URL; the URL is a session — treat it as a credential)
-npx @xano/sdk impersonate ephemeral:<tenant>      # …or name one: tenant:<name> (open your workspace from the Xano dashboard; a Xano Engine has no builder)
+npx @xano/sdk impersonate                         # open what this project last deployed to in the builder (--guest = read-only; --url-only prints the URL; the URL is a session — treat it as a credential); refused after a local deploy
+npx @xano/sdk impersonate ephemeral:<tenant>      # …or name one: tenant:<name> (open your workspace from the Xano dashboard; a Xano Engine has no builder — use `local token` or `local mcp`)
 npx @xano/sdk deploy ./xano/index.ts --ephemeral --test   # THE RELEASE FLOW, step 1: stand it up on an ephemeral and run its tests (a bare deploy goes to the Xano Engine, which release create cannot cut from)
 npx @xano/sdk release create v1                   # …2: cut a release from the ephemeral this project last deployed to (after a local deploy: --from ephemeral)
 npx @xano/sdk release create v1 --from ephemeral:e4f2-9ab1 --description "what shipped"   # …from a named source
@@ -123,8 +126,9 @@ npx @xano/sdk tenant list                         # every tenant under this work
 npx @xano/sdk tenant get acme                     # base URL and state for one
 npx @xano/sdk tenant deploy acme v1               # …or 3: land it on a customer tenant instead
 npx @xano/sdk tenant delete acme --yes            # destroy one (by its NAME — a display name fails with exit 8 and names the tenant it belongs to)
-npx @xano/sdk pull release:v1                     # refresh xano/ from a release: rewrites decoded files, keeps and names files you added, lists and confirms (also workspace, ephemeral[:<name>], local, tenant:<name>)
+npx @xano/sdk pull release:v1                     # refresh xano/ from a release: rewrites decoded files, keeps and names files you added, lists and confirms (also workspace, ephemeral[:<name>], local[:<name>], tenant:<name>)
 npx @xano/sdk pull release:v1 --yes               # …skip the confirmation and the dirty-tree refusal (CI)
+npx @xano/sdk pull workspace --exclude microservice   # leave the workspace's microservices out, recorded in package.json so later pulls, diffs and releases do too (also on init --from; or XANOSDK_EXCLUDE=microservice)
 npx @xano/sdk pull workspace --backend-dir ./backend   # …when this project keeps its backend somewhere other than xano/ and nothing on disk says so (also on env pull)
 npx @xano/sdk generate release:v1 --out ./backend # write ONLY the decoded xano/ tree, no project around it (any source above, or a bundle path; --force replaces the files an earlier generate wrote, asks first when that loses your edits (--yes answers), and keeps and lists any others)
 npx @xano/sdk deploy ./xano/index.ts --to workspace --dry-run   # ALTERNATIVE to the release flow: preview a merge of the local build
@@ -133,7 +137,7 @@ npx @xano/sdk deploy ./xano/index.ts --to workspace --prune     # …also delete
 npx @xano/sdk deploy ./xano/index.ts --to workspace --branch staging   # …land on a NEW branch instead of live (created; an existing label is refused, exit 2; stages LOGIC only — schema and workspace settings are shared, so not applied from a branch)
 npx @xano/sdk deploy ./xano/index.ts --to workspace --branch staging --set-live   # …and set it live the moment the import succeeds
 npx @xano/sdk deploy ./xano/index.ts --to tenant:acme          # …or merge into a customer tenant
-npx @xano/sdk ephemeral export <name>             # export a DEPLOYED ephemeral as a JSON bundle → .xano/exports/<name>.json
+npx @xano/sdk ephemeral export <name>             # export a DEPLOYED ephemeral as a JSON bundle → .xano/exports/<name>.json (<name> omitted: the one this project deployed to)
 npx @xano/sdk ephemeral export <name> --format multidoc --name backend    # …or as XanoScript → .xano/exports/backend.xs (--path picks elsewhere; a secret-bearing file git would commit is added to .gitignore)
 npx @xano/sdk ephemeral export <name> --format multidoc --path -          # …stream the multidoc to stdout (deploy first)
 
@@ -148,6 +152,7 @@ npx @xano/sdk init my-app --from workspace        # …or as a runnable project 
 npx @xano/sdk pull --with-sites                   # refresh the backend and pull the sites too; a bare pull only names a site whose live build frontend/ does not hold
 npx @xano/sdk init my-app --from ephemeral:<tenant>   # same, from an ephemeral (the env is named inside the flag)
 npx @xano/sdk init my-app --from ./ws.json        # …or from a bundle already on disk (offline, no auth)
+npx @xano/sdk init my-app --from ./export.tar.gz  # …or from a workspace exported from Xano: its data lands in xano/data, and deploy runs on it
 
 npx @xano/sdk status                              # who am I, which workspace, and the env this project last deployed to
 npx @xano/sdk whoami                              # print the scoped user + instance base URL (pretty on a TTY, JSON when piped)
@@ -196,7 +201,7 @@ Every command that reads, writes or opens a running backend names it with one gr
 
 The flag follows what the command does with it: **reads take `--from`** (`env pull`, `release
 create`, `init`), **writes take `--to`** (`env set`, `env unset`, `publish`, `deploy`), `test`
-takes **`--on`**, and a command whose subject IS the backend takes it positionally (`deploy`,
+and `site` take **`--on`**, and a command whose subject IS the backend takes it positionally (`deploy`,
 `pull`, `generate`, `tables`, `impersonate`).
 
 **Leave it off and a command follows the backend this project last deployed to** — recorded
@@ -207,11 +212,14 @@ recorded for this directory, and otherwise refuses naming the flag, `npx @xano/s
 `npx @xano/sdk deploy --local`.
 `deploy` is the exception: bare, it compiles the project and stands it up on the Xano Engine
 on this machine unless `--ephemeral` or `--to` says otherwise, so it writes that record rather
-than reading it. `generate` and `init --from` need a backend named.
+than reading it. `generate` and `init --from` need a backend named. The `site` verbs are the
+other exception: a site belongs to a workspace, so bare they read and write your workspace's
+sites (`site serve` asks before changing Prod); `--on` names another backend.
 
 A command that cannot serve a backend refuses it, whether you typed it or it came from the
 record, with the reason and the spellings it does take: `release create` refuses a Xano Engine
-(the cut runs on the instance — pass `--from ephemeral`). `publish` is not one of them: it
+(the cut runs on the instance — pass `--from ephemeral`), and so does `impersonate` (a Xano
+Engine serves no builder: work in `xano/`, or use `npx @xano/sdk local token` / `local mcp`). `publish` is not one of them: it
 reaches a Xano Engine (`publish --to local`, or bare after a local deploy) and puts the build on
 the engine's own static host. A write to your workspace or a tenant confirms first,
 or needs `--yes` off a terminal; an ephemeral or Xano Engine never asks.
@@ -271,7 +279,8 @@ document it writes, on every command, as `warnings: [{ code, message }]`, and a 
 document carries the same list as `error.details.warnings`. `code` is stable and dotted, so
 match on it rather than on the sentence. A build diagnostic keeps its own code
 (`stack.env-undeclared`), and the export's own warnings take theirs (`workspace-env.undeclared`,
-`workspace-env.unsupplied`, `lock.orphan`, `lock.dropped-entry`, `lock.ceded-canonical`,
+`workspace-env.unsupplied`, `workspace-env.inline-comment`, `lock.orphan`, `lock.orphan-adopted`,
+`lock.dropped-entry`, `lock.ceded-canonical`,
 `filter.unresolvable`, `doc-token.orphan`, `doc-token.cleared`, `doc-token.unsupplied`) — these, and only these, are
 what `--strict` fails on. Every other code is a NOTICE about this run, and `--strict` passes it:
 `secrets.cleartext-export`, `credential.readable-file`, `credential.unpinned-profile`,

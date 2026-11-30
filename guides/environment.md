@@ -17,13 +17,13 @@ are what you get when the variable is unset.
 | `XANO_REFRESH_TOKEN` | OAuth refresh token for non-interactive runs (CI, agents). Paired with `XANO_CLIENT_ID`; the target instance comes from the token's own `aud` claim. Rotates on use — prefer the meta credential above. |
 | `XANO_CLIENT_ID` | OAuth client id that goes with `XANO_REFRESH_TOKEN`. Both are copied once out of the profile in `auth.json` after a local `npx @xano/sdk login`. |
 | `XANO_CONFIG` | Explicit path to the credential file. Wins over both default locations — the same thing `--config <path>` does. Refused beside `--local-auth`, which names a different file. |
-| `XANO_PROFILE` | Which stored credential profile to act as, when no `--profile` names one. Outranked by the flag, by the project's `xano.profile.json` pin, and by an environment credential (which displaces it with a note on stderr). |
+| `XANO_PROFILE` | Which stored credential profile to act as, when no `--profile` names one. Outranked by the flag, by the project's `xano.profile.json` pin, and by an environment credential (which displaces it with a note on stderr). A deploy to the Xano Engine takes no credential flag, but reads its Xano AI credential from the pinned profile, this, or the default. |
 | `XANO_GLOBAL_CONFIG` | Moves the **shared** credential cache off `~/.xanosdk/auth.json`. Only changes where the global cache lives; the project-local `./.xano/auth.json` and the `XANO_CONFIG`/`--config` override are unaffected. |
 | `XANO_CLIENT_FILE` | Moves the OAuth **client-registration** cache off `~/.xano/xanosdk-clients.json`. That file holds the `client_id` minted per auth host + redirect URI, not a credential. |
 | `XANO_ORIGIN` | OAuth host to sign in against, instead of the default — the same thing `--origin` does. An origin only (`https://host`): a path, query or fragment is refused. |
 | `XANO_NO_BROWSER` | Set to anything non-empty and `npx @xano/sdk login` will **not** launch a browser; it prints the authorize URL to stderr for you to open yourself. The loopback server still runs and still waits for the redirect, so the flow completes only if the browser you open it in can reach this machine's `127.0.0.1`. For a machine that has no browser to launch. When the browser is on a **different** machine, that redirect cannot arrive — use `npx @xano/sdk login --paste` instead. |
 
-**`npx @xano/sdk preflight`** — an optional override target. With none of these set, `preflight` uses the stored login credential and creates its ephemeral under the workspace that credential pins
+**`npx @xano/sdk preflight`** — an optional override target. With none of these set, `preflight` uses the stored login credential and creates its ephemeral under the workspace that credential pins. These three may also come from a `.env` in the directory you run it in; only these keys are read from it, and a variable already set wins
 
 | Variable | What it does |
 |---|---|
@@ -44,7 +44,7 @@ are what you get when the variable is unset.
 | Variable | What it does |
 |---|---|
 | `XANOSDK_NO_UPDATE_CHECK` | Turns the "a newer version is out" notice off (it reads the registry at most once an hour). |
-| `NO_UPDATE_NOTIFIER` | The de-facto convention, honored identically. `CI` being set also silences the notice. |
+| `NO_UPDATE_NOTIFIER` | The de-facto convention, honored identically. `CI` being set also silences the notice, the offer of a newer Xano Engine on deploy, and the refresh of the managed block in `AGENTS.md` (`GITHUB_ACTIONS`, `GITLAB_CI`, `BUILDKITE` and `TEAMCITY_VERSION` count as CI for that refresh too). |
 | `XANOSDK_INSTALL_MODE` | `global` or `local` — pins whether the notice suggests `npm i -g` or `npx @xano/sdk upgrade` (a project-local install), instead of detecting it. |
 | `XANOSDK_UPDATE_REGISTRY` | Registry URL the check reads, instead of the npm endpoint for `@xano/sdk`. |
 | `XANOSDK_UPDATE_CACHE` | Moves the check's cache file off `~/.xanosdk/update-check.json`. |
@@ -53,17 +53,21 @@ are what you get when the variable is unset.
 
 | Variable | What it does |
 |---|---|
-| `XANOSDK_ENGINE_OVERRIDE` | An engine to run instead of the project's pinned one, for every `deploy --local` in this shell: a version (`v0.1.8`), an `https://` URL to an engine archive (plain `http://` only from this machine), or an archive path. A value on `--local=` beats it; it never reads or moves the pin. |
+| `XANOSDK_ENGINE_OVERRIDE` | An engine to run instead of the project's pinned one, for every `deploy --local` in this shell: a version (`v0.1.8`), an `https://` URL to an engine archive (plain `http://` only from this machine), or an archive path. A value on `--local=` beats it; it never reads or moves the pin. While it is set, `npx @xano/sdk local cache fetch` downloads nothing. |
 | `XANOSDK_ENGINE_TOKEN` | Bearer credential sent with an override URL's download — only to that URL's own origin, never to another host a redirect leads to. |
 | `XANOSDK_ENGINE_HOME` | Moves everything the Xano Engine writes off `~/.xanosdk/local-engine`: the engine cache, the running-engine records, and the engine's own logs and runtime data — see [where the engine keeps its data](deploying.md#where-the-engine-keeps-its-data). |
-| `XANOSDK_ENGINE_RELEASES_URL` | A different engine release folder for version lookups, one holding an `index.json` like the default `https://cdn.xano.com/releases/engine`. Its engines are fetched fresh each deploy, the pin is not read or written, and `npx @xano/sdk local update` refuses while it is set. |
+| `XANOSDK_ENGINE_RELEASES_URL` | A different engine release folder for version lookups, one holding an `index.json` like the default `https://cdn.xano.com/releases/engine`. Its engines are fetched fresh each deploy, the pin is not read or written, and `npx @xano/sdk local update` and `local cache fetch` refuse while it is set. |
 
 The engine itself starts with a minimal environment, not your shell's: the platform basics
 (`PATH`, `TMPDIR`, `LANG`, `LC_ALL`, `USER`, `LOGNAME`, `SHELL`, `TERM`, and a `HOME` of its
-own under `~/.xanosdk/local-engine`, or `XANOSDK_ENGINE_HOME`) plus the usage-telemetry
+own under `~/.xanosdk/local-engine`, or `XANOSDK_ENGINE_HOME`; on Windows also `SYSTEMROOT`,
+`SYSTEMDRIVE`, `WINDIR`, `COMSPEC`, `PATHEXT`, `TEMP`, `TMP` and `USERNAME`, with
+`USERPROFILE`, `LOCALAPPDATA` and `APPDATA` of its own) plus the usage-telemetry
 variables, passed through as you set them so the engine sees your choice: `DO_NOT_TRACK`,
 `CI`, `XANO_TELEMETRY`, `XANO_TELEMETRY_URL` and `XANO_TELEMETRY_ANONYMOUS_ID`. An unset one
-stays unset. Nothing else from your shell reaches it, so no credential in your shell does. An
+stays unset. Nothing else from your shell reaches it, so no credential in your shell does. The
+SDK adds only the location of the engine's Xano AI credential file and its gateway, which it
+builds itself. An
 engine gets them when it starts, so a deploy checks them before it reuses a running engine.
 While `XANO_TELEMETRY` is unset or off (empty, `0`, `false`, `off` or `no`, in any case) both
 for the engine and for you, it is reused whatever else differs. Otherwise, when any of the five
@@ -78,6 +82,9 @@ rows) one time.
 | Variable | What it does |
 |---|---|
 | `XANOSDK_MARKETPLACE_URL` | Base URL the `npx @xano/sdk marketplace` reads hit, instead of the published catalogue. Repoints the three read verbs without waiting for a release. A path is kept, so `https://<instance>/tenant/<name>` works. |
+| `XANOSDK_AI_CATALOG_URL` | Host `npx @xano/sdk ai models` reads the Xano AI model catalog from, instead of the server you signed in at (or the default one). A base path is kept. |
+| `XANOSDK_EXCLUDE` | Kinds to leave out of every pull, generate, diff and release, comma-separated (`microservice`) — the same as `--exclude`, without recording it in `package.json`. A name this SDK cannot exclude is ignored with a note. |
+| `XANO_PUBLISHED_FROM` | Who a published frontend build's description names (`Published from Xano Studio · commit a119141`), instead of `the CLI`. |
 | `XANOSDK_PROVE_DIFF` | A file path. Codegen appends one JSON line per statement that fell back to `raw()` — the arm that declined and the key paths where the re-encode disagreed. The decline *reason* is on the report either way; this adds the machine-readable detail. |
 
 > `process.env` read inside a **workspace definition** is a different thing entirely: it
@@ -110,12 +117,14 @@ checked-out project never holds a secret it did not fetch on purpose.
 
 | Path | What it is |
 |---|---|
-| `xano/.env` | Where the values live. Gitignored by the scaffold, and preserved across a `npx @xano/sdk pull` rather than rewritten. Read with no flag by the commands that compile a bundle: `deploy`, `export`, `preflight`, and `release create`, whose convergence comparison compiles the entry unless `--bundle` names one. |
+| `xano/.env` | Where the values live. Gitignored by the scaffold, and preserved across a `npx @xano/sdk pull` rather than rewritten. Read with no flag by the commands that compile a bundle: `deploy`, `export`, `preflight`, `workspace diff`, `workspace reset-tables`, and `release create`, whose convergence comparison compiles the entry unless `--bundle` names one. |
 | `xano/.env.example` | Generated beside it, listing the declared names as commented lines. Committed. Copy it to `xano/.env` on a fresh clone and fill in the values. The lines stay commented on purpose, so an unedited copy meets the refusal below rather than sending empty strings to your backend. |
 
 `xano/` is the scaffold's backend directory. The file is read from the directory of the
-entry you compile: an entry anywhere under a top-level `<dir>/` (`src/index.ts`, `backend/index.ts`) reads
-`<dir>/.env`, and an entry at the project root reads `xano/.env`. A tree `generate` wrote
+entry you compile: an entry directly in a top-level `<dir>/` (`src/index.ts`, `backend/index.ts`) reads
+`<dir>/.env`, and an entry at the project root reads `xano/.env`. An entry deeper down reads the
+`.env` of its nearest enclosing `xano/`, else of the nearest directory above it holding a
+`xano.lock`, else its own directory's. A tree `generate` wrote
 reads the `.env` beside its own `index.ts`. The info line each compile prints names the file
 it looked for.
 
@@ -377,6 +386,11 @@ npx @xano/sdk export ./xano/index.ts             # stderr: lock entry "function:
 npx @xano/sdk lock rename --entry=xano/index.ts function signup register
 npx @xano/sdk export ./xano/index.ts             # emits signup's original guid under "register" → engine renames in place
 ```
+
+**Audited tables** — a table with `audit` set brings its read-only `<table>_audit` log into the
+export, and the log's guid is pinned in the lock like any other table's. `lock rename` of an
+audited table moves the log's entry with it, since the engine keeps the log's guid across a
+rename.
 
 **Merge conflicts** — two branches that both touched the lock can conflict in git, and a
 lock still holding `<<<<<<<` markers is refused by every command, saying so. Resolve it as

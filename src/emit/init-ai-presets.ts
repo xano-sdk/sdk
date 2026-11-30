@@ -92,7 +92,7 @@ writing:
    conditions are for.
 3. \`node_modules/@xano/sdk/manifest.json\` — only for per-entry detail neither
    carries: a statement's full field schema with engine defaults, a filter's
-   complete argument list. Grep or \`jq\` the one entry you need; it is ~80k
+   complete argument list. Grep or \`jq\` the one entry you need; it is ~85k
    tokens, so never read it whole.
 
 The published types and JSDoc (\`node_modules/@xano/sdk/**/*.d.ts\`) are that
@@ -593,7 +593,8 @@ ${frontend ? FRONTEND_REACH : ""}- **An API call fails.** Confirm the verb and p
   Reproduce it with a \`tests:\` entry and \`npm run xano:test\`.
 - **The schema appears out of sync.** \`npx @xano/sdk tables\` lists what the deployed backend
   has; \`npm run xano:deploy\` merges your defs in, \`npm run xano:deploy -- --reset\` replaces
-  and re-seeds, and an engine restart or update starts empty (the next deploy seeds).
+  and re-seeds, and an engine restart or update starts empty (the next deploy seeds) unless
+  the project runs on its own data in \`xano/data\`, which a restart keeps.
   Lock drift from \`npm run xano:check\`: \`npx @xano/sdk lock rename <kind> <old> <new>\` finishes a
   rename, \`npx @xano/sdk lock prune\` drops a deleted object's entry. Against the real workspace,
   \`npx @xano/sdk workspace diff ./xano/index.ts\` exits 2 when anything differs.

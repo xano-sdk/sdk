@@ -13,7 +13,7 @@ import { autoTables, autoQueries, autoFunctions } from "./_auto.js";
 
 // --- object-kind examples (kinds/) ---
 import { addFunction } from "./kinds/function.js";
-import { productTable, productNoteTable, accessoryTable, auditTable, demoLoginTable } from "./kinds/table.js";
+import { productTable, productNoteTable, accessoryTable, auditTable, customerTable, demoLoginTable } from "./kinds/table.js";
 import { browserApi, publicApi } from "./kinds/apiGroup.js";
 import {
   getUserQuery,
@@ -87,7 +87,7 @@ const defs = (xs: unknown[]) => xs as never[];
 export default workspace("xanosdk-examples")
   .registerWorkspace(wsConfig)
   .registerApiGroups(defs([api, publicApi, browserApi]))
-  .registerTables(defs([users, posts, productTable, productNoteTable, accessoryTable, auditTable, demoLoginTable, ...autoTables]))
+  .registerTables(defs([users, posts, productTable, productNoteTable, accessoryTable, auditTable, customerTable, demoLoginTable, ...autoTables]))
   .registerFunctions(defs([doubleFn, addFunction, askXanoAiAgent, ...autoFunctions]))
   .registerQueries(defs([getUserQuery, userPostQuery, listItemsQuery, createItemQuery, scoreQuery, askAssistant, classifyTicket, ...autoQueries]))
   .registerTriggers(defs([onUserInsert, onMessage, onBranchLive, onChatConnect, onRoomJoin, onRoomDeliver]))

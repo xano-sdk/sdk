@@ -27,6 +27,7 @@ import { emailAddress } from "../fields/email-address.js";
 import { coerceSeedRowValues, assertSeedIds, assertSeedUnique, isNonPublicColumn, isUuid } from "./seed-coerce.js";
 import { guidSeedHint, refSpelling, resolveRef } from "../refs/guid.js";
 import { statementLabel } from "../statements/statement.js";
+import { auditLogSourceGuid } from "../kinds/audit-log-name.js";
 import { roleColumnProblem } from "../statements/guard.js";
 import { appNamesByGuid, identityNamesByGuid, lockNameForObject } from "../lock/lock.js";
 import { DECODE_ONLY_STATEMENTS } from "../statements/decode-only.js";
@@ -5827,6 +5828,82 @@ export function checkTriggerBindings(
   }
 }
 
+/**
+ * The db statements that change a table's rows, by stored name, with the
+ * `s.*` call that writes each. One list, so a new write statement reaches
+ * every guard that asks "does this write rows?".
+ */
+const DB_ROW_WRITES: Readonly<Record<string, string>> = {
+  "mvp:dbo_add": "s.db.add",
+  "mvp:dbo_addoreditby": "s.db.add_or_edit",
+  "mvp:dbo_editby": "s.db.edit",
+  "mvp:dbo_patch": "s.db.patch",
+  "mvp:dbo_delby": "s.db.del",
+  "mvp:dbo_truncate": "s.db.truncate",
+  "mvp:dbo_increment": "s.db.increment",
+  "mvp:dbo_bulkadd": "s.db.bulk.add",
+  "mvp:dbo_bulkdelete": "s.db.bulk.delete",
+  "mvp:dbo_bulkpatch": "s.db.bulk.patch",
+  "mvp:dbo_bulkupdate": "s.db.bulk.update",
+};
+const DB_WRITES = new Set(Object.keys(DB_ROW_WRITES));
+
+/**
+ * A write to an audited table's log, or a trigger bound to one. The log is a
+ * read-only view of the table's recorded changes: Xano refuses every write to
+ * it at run time, and it never fires a trigger. The types already refuse
+ * `auditLog(t)` as the target of most writes; this catches the rest, including
+ * a log named by its name.
+ */
+export function checkAuditLogWrites(sections: Readonly<Record<string, unknown[] | undefined>>, bag: DiagnosticBag): void {
+  const logs = new Map<string, { log: string; source: string }>();
+  const names = new Map<string, string>();
+  for (const row of sections.dbo ?? []) {
+    const t = row as { guid?: unknown; name?: unknown };
+    if (typeof t.guid === "string" && typeof t.name === "string") names.set(t.guid, t.name);
+  }
+  for (const row of sections.dbo ?? []) {
+    const t = row as { guid?: unknown; name?: unknown };
+    const sourceGuid = auditLogSourceGuid(row);
+    if (typeof t.guid !== "string" || typeof t.name !== "string" || !sourceGuid) continue;
+    logs.set(t.guid, { log: t.name, source: names.get(sourceGuid) ?? sourceGuid });
+  }
+  if (logs.size === 0) return;
+  const readOnly = ({ log, source }: { log: string; source: string }) =>
+    `"${log}", the read-only audit log of table "${source}". Xano records the table's changes there and refuses ` +
+    `every write to it. Read it with \`auditLog(${source})\`; write to "${source}" instead.`;
+  for (const [key, arr] of Object.entries(sections)) {
+    for (const obj of arr ?? []) {
+      if (!obj || typeof obj !== "object") continue;
+      const owner = obj as { name?: unknown; obj_id?: unknown };
+      if (key === "trigger" && typeof owner.obj_id === "string" && logs.has(owner.obj_id)) {
+        bag.error("db.audit-log-write", `trigger "${String(owner.name)}" is bound to ${readOnly(logs.get(owner.obj_id)!)}`, obj);
+        continue;
+      }
+      walkPaths(obj, (node) => {
+        // An endpoint's or tool's auth table: a log holds no users to sign in.
+        const auth = (node as { auth?: unknown }).auth;
+        if (typeof auth === "string" && logs.has(auth)) {
+          bag.error(
+            "db.audit-log-write",
+            `${sdkKindName(key, obj)} "${String(owner.name)}": \`auth\` is ${readOnly(logs.get(auth)!)}`,
+            obj,
+          );
+        }
+        const stmt = node as { name?: unknown; context?: { dbo?: { id?: unknown } } };
+        if (typeof stmt.name !== "string" || !DB_WRITES.has(stmt.name)) return;
+        const target = stmt.context?.dbo?.id;
+        if (typeof target !== "string" || !logs.has(target)) return;
+        bag.error(
+          "db.audit-log-write",
+          `${sdkKindName(key, obj)} "${String(owner.name)}": ${statementLabel(stmt.name)} writes to ${readOnly(logs.get(target)!)}`,
+          obj,
+        );
+      });
+    }
+  }
+}
+
 /** The blocks whose bodies a trigger may not run on every action: a branch, or a catch. */
 const ACTION_GUARDS = new Set(["mvp:conditional", "mvp:switch", "mvp:try_catch"]);
 
@@ -8438,17 +8515,7 @@ export function checkApiGroupDocsExposure(
 
 /** Stored statements that write, for the write-before-elicit warning (`api.request` is decided by its method). */
 const ELICIT_WRITES: Readonly<Record<string, string>> = {
-  "mvp:dbo_add": "s.db.add",
-  "mvp:dbo_addoreditby": "s.db.add_or_edit",
-  "mvp:dbo_editby": "s.db.edit",
-  "mvp:dbo_patch": "s.db.patch",
-  "mvp:dbo_delby": "s.db.del",
-  "mvp:dbo_truncate": "s.db.truncate",
-  "mvp:dbo_increment": "s.db.increment",
-  "mvp:dbo_bulkadd": "s.db.bulk.add",
-  "mvp:dbo_bulkdelete": "s.db.bulk.delete",
-  "mvp:dbo_bulkpatch": "s.db.bulk.patch",
-  "mvp:dbo_bulkupdate": "s.db.bulk.update",
+  ...DB_ROW_WRITES,
   "mvp:dbo_direct_query": "s.db.direct_query",
   "mvp:dbo_external_mssql_query": "s.db.external.mssql.direct_query",
   "mvp:dbo_external_mysql_query": "s.db.external.mysql.direct_query",

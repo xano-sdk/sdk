@@ -248,11 +248,17 @@ export function isInteractive(opts: {
 
 const withV = (v: string) => (v.trim().startsWith("v") ? v.trim() : `v${v.trim()}`);
 
-/** The update question. The prompt helper appends `(y/N)`; the default is no. */
-export function updatePromptText(pin: string, latest: string): string {
+/**
+ * The update question. The prompt helper appends `(y/N)`; the default is no.
+ * A project on its own data (`xano/data`) keeps its rows across the restart,
+ * so only a throwaway database is described as dropped.
+ */
+export function updatePromptText(pin: string, latest: string, onProjectData = false): string {
   return (
     `Engine ${withV(latest)} is available (this project is pinned to ${withV(pin)}). Update now? ` +
-    `The engine restarts empty, so local rows are dropped and re-seeded, even with --keep-data.`
+    (onProjectData
+      ? `The engine restarts on this project's own data in xano/data, which the restart keeps.`
+      : `The engine restarts empty, so local rows are dropped and re-seeded, even with --keep-data.`)
   );
 }
 

@@ -1,5 +1,5 @@
 /**
- * `fl.bitwise_not` filter (group: comparison).
+ * `fl.bitwise_not` filter (group: math).
  * Returns the existing value with its bits flipped
  *
  * Filters attach to a value with `withFilters(value, fl.<name>(...))`.

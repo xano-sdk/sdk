@@ -42,6 +42,7 @@ import { article, withArticle } from "../util/article.js";
 import { randomBytes } from "../util/hash.js";
 import { rawDeriveGuid, REFERENCEABLE_KIND_PAYLOAD_KEYS } from "../refs/guid.js";
 import { getLockedGuid } from "./store.js";
+import { auditLogName } from "../kinds/audit-log-name.js";
 import { isPrivateLibraryRow } from "../fields/hosted-file.js";
 import { PAYLOAD_KEY_BY_SDK_KIND, sdkKindName as sdkKindNameFor } from "../util/sdk-kind.js";
 
@@ -1579,23 +1580,46 @@ export function renameLockEntry(
   // Realtime keys compose the same way: a server's channels and messages lead
   // with its name, and a channel's messages with `<server>|<path>`.
   const movedChildren: { kind: string; from: string; to: string }[] = [];
+  // Moves the entry at `from` to `to` along with its owner, refusing to land on
+  // an identity of its own there.
+  const moveWithOwner = (kind: string, from: string, to: string, owner: string): void => {
+    const there = objects[to];
+    if (there !== undefined && there.guid !== rawDeriveGuid(to)) {
+      throw new LockRenameConflictError(
+        `Lock entry "${to}" already pins an identity of its own (${there.guid ?? `canonical ${there.canonical}`}), ` +
+          `so moving "${from}" with its ${owner} onto it would lose one of the two. Nothing was written.`,
+        { shownOld: from, shownNew: to },
+      );
+    }
+    objects[to] = { ...objects[from]! };
+    delete objects[from];
+    movedChildren.push({ kind, from, to });
+  };
   const children =
     payloadKey === "app" ? ["query"] : payloadKey === "realtime_server" ? ["channel", "message"] : payloadKey === "channel" ? ["message"] : [];
   for (const child of children) {
     for (const key of Object.keys(lock.objects).filter((k) => k.startsWith(`${child}:${oldName}|`))) {
-      const to = `${child}:${newName}|${key.slice(`${child}:${oldName}|`.length)}`;
-      const there = objects[to];
-      if (there !== undefined && there.guid !== rawDeriveGuid(to)) {
-        throw new LockRenameConflictError(
-          `Lock entry "${to}" already pins an identity of its own (${there.guid ?? `canonical ${there.canonical}`}), ` +
-            `so moving "${key}" with its group onto it would lose one of the two. Nothing was written.`,
-          { shownOld: key, shownNew: to },
-        );
-      }
-      objects[to] = { ...objects[key]! };
-      delete objects[key];
-      movedChildren.push({ kind: child, from: key, to });
+      moveWithOwner(child, key, `${child}:${newName}|${key.slice(`${child}:${oldName}|`.length)}`, "group");
     }
+  }
+  // An audited table's log is named after it and keeps its guid when the table
+  // is renamed, so its entry moves too. Left behind, the next deploy would
+  // create a new log and lose read access to the old one's history. But a
+  // table may also just be NAMED `<old>_audit`, and moving that one's entry
+  // would hand its identity to another name. Only the workspace source can
+  // tell: the renamed table brings its log when it exports `<new>_audit`, and
+  // a table of its own still exports under `<old>_audit`.
+  const logFrom = lockKey("dbo", auditLogName(oldName));
+  const logTo = lockKey("dbo", auditLogName(newName));
+  if (payloadKey === "dbo" && lock.objects[logFrom] !== undefined) {
+    if (observed === undefined) {
+      throw new Error(
+        `Lock entry "${shownKind}:${auditLogName(oldName)}" is either the audit log of "${oldName}", which moves with ` +
+          `it, or a table of its own, which stays. Pass --entry=<path> so the workspace source can say which. ` +
+          `Nothing was written.`,
+      );
+    }
+    if (observed.has(logTo) && !observed.has(logFrom)) moveWithOwner("dbo", logFrom, logTo, "table");
   }
   return { lock: withObjects(lock, objects), discardedNewcomer, movedChildren };
 }

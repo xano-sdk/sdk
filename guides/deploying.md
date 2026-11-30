@@ -108,7 +108,13 @@ seeding `xano.lock` — the identities come from your code, so a throwaway
 environment cannot leak into them), then create-or-refreshes the target environment and imports the compiled
 workspace into it as a full replace — or, with `--keep-data`, as a merge (see
 [Keeping your data between deploys](#keeping-your-data-between-deploys)). `deploy --bundle <path>` skips the compile and uploads a
-bundle a previous `export` wrote (handy in CI). A **projected, secret-free summary** prints to stdout
+bundle a previous `export` wrote (handy in CI). `export --archive-out <path>` also writes the
+archive a deploy of the project uploads, byte for byte: `workspace.json` (the bundle compiled with
+its seed), the seed rows as `content/<table-guid>-<page>.json` and any hosted file as `vault/…`,
+written owner-only (0600). In place of an entry file, `deploy` also takes a backend to copy:
+`deploy release:<name>` deploys a stored release ([the release flow](#the-release-flow)), and
+`workspace`, `ephemeral:<name>` or `tenant:<name>` deploy what that backend runs — to the Xano
+Engine, or to an ephemeral with `--ephemeral`. A **projected, secret-free summary** prints to stdout
 as JSON, while the human-readable progress (and the live URLs) echoes to stderr:
 
 ```jsonc
@@ -332,7 +338,8 @@ live code down (every site of the workspace, or the ones named). `init --from wo
 same after the backend by default (`--no-sites` skips it; off a terminal without `--yes` it skips
 them with a note), and `pull --with-sites` after a refresh. A plain `pull` from the workspace only
 names a site whose live build the frontend does not hold, with the `site pull` that brings it down:
-the build is held when its description names a commit in the project's git history, or when the
+the build is held when its description names a commit in the project's git history without
+uncommitted changes, or when the
 last site pull here recorded it (`.xano/sites.json`):
 
 ```bash
@@ -392,8 +399,9 @@ const served = await serveBuild({ target, site: "shop", buildId: 136, env: "prod
 (8) or one that was not built (1).
 
 **Where a build came from** — every static build the SDK uploads carries a description:
-`Published from the CLI · commit a119141`, with ` (uncommitted changes)` when the working tree
-differs from that commit, and no commit outside a git repository. `XANO_PUBLISHED_FROM` names
+`Published from the CLI · commit a119141`, with ` (uncommitted changes)` when a tracked file
+differs from that commit (untracked and ignored files never count), and no commit outside a git
+repository, before its first commit, or where git cannot be run. `XANO_PUBLISHED_FROM` names
 who published (`XANO_PUBLISHED_FROM="Xano Studio"`). A build uploaded in the dashboard has none,
 which is how a tool tells your code's build from one uploaded by hand.
 
@@ -580,8 +588,9 @@ retrying the bare URL.
 | `npx @xano/sdk test` | Nothing — it only reads. Runs the tests an already-deployed backend carries; `--on` picks which one, `local` and `workspace` included. |
 
 Not every instance has ephemeral environments enabled. Where they are off, `deploy --ephemeral`
-says so and names who can turn them on. A bare `deploy` (the Xano Engine), `npx @xano/sdk export` and
-`npx @xano/sdk preflight` still work meanwhile.
+says so and names who can turn them on. A bare `deploy` (the Xano Engine) and `npx @xano/sdk export`
+still work meanwhile. `npx @xano/sdk preflight` does not: it runs in an ephemeral it creates, so it
+needs them too.
 
 Every `deploy` is a **full replace** of the disposable environment — always fresh — unless
 you pass `--keep-data`. Landing somewhere real is the opposite by design: it changes what
@@ -622,7 +631,7 @@ replaces and seeds as a plain deploy does, and says why:
 |---|---|
 | `new` | Nothing was recorded for this project yet. |
 | `recreated` | The recorded environment is gone — the ephemeral expired, or the engine restarted. |
-| `never-filled` | The environment exists, but no deploy into it completed (or `.xano/ephemeral.json` lost the marker that one did — the message says which). |
+| `never-filled` | The environment exists, but no deploy into it completed (or the deploy record lost the marker that one did — the message says which). |
 | `reset` | `--reset` was passed; it always wins. |
 
 A deploy that fails does not unmark the environment: a refused one wrote nothing, and one
@@ -634,7 +643,10 @@ The `--json` summary carries `data: "kept"` or `data: "replaced"` on every deplo
 
 Before it writes, a merge prints what it will cost, without prompting:
 
-- every table it drops (removed from the project) with its rows, and every column it drops;
+- every table it drops (removed from the project) with its rows, and every column it drops. An
+  audited table's `<table>_audit` log ([Audit history](authoring.md#audit-history)) ships with
+  the deploy like any table, so removing `audit` from a table, or the table itself, drops the log
+  and its history here too; `audit: { enabled: false }` stops recording and keeps it;
 - every column whose **type** changes — only the definition changes, and the stored values stay:
   a value that reads as the new type does (int → text: `11` reads `"11"`), one that does not
   reads `null` while the column has the new type, and reads again if it is retyped back. A
@@ -678,7 +690,8 @@ The limits, in one place: rows survive only in tables and columns that keep thei
 (a table renamed through `npx @xano/sdk lock rename` keeps its rows; an unrecorded rename is refused,
 below); changed env values and a new table's seeds need `--reset`;
 a Xano Engine's rows last as long as its process (an engine update restarts it empty, and the
-next run seeds); and a test whose `datasource` is `"live"`
+next run seeds) unless the project runs on its own data in `xano/data`, which a restart keeps
+([below](#running-on-your-own-data-xanodata)); and a test whose `datasource` is `"live"`
 sees the kept rows, not only the seed fixtures.
 
 If the merge is refused, nothing is written — neither the environment nor `xano.lock` — and
@@ -754,7 +767,9 @@ per deploy. `--local` is that default spelled out, needed only to name an engine
 `--local=<version|url|path>` runs that one instead of the pinned version. It needs nothing
 configured:
 
-- **The first run** resolves the latest published engine for this machine's platform,
+- **The first run** resolves the latest published engine for this machine's platform — macOS on
+  Apple silicon or Intel (`darwin` arm64, x64), Linux (x64, arm64) or Windows (x64); any other
+  platform is refused, naming these —
   downloads it, checks it against the sha256 its release recorded, and **pins** that version in
   your `package.json` under `"xanosdk": { "@xano/sdk": { "engine": "vX.Y.Z" } }` —
   creating a `package.json` holding only that pin when the project has none. Commit that change —
@@ -781,12 +796,17 @@ configured:
   `XANO_TELEMETRY` is unset or off for both it and you; otherwise, when any of them differs from
   what the engine started with, the deploy restarts it with yours, as an update does. The full
   list is in [Environment variables](environment.md).
+- **Xano AI usage is attributed to a Xano account.** `--ai-billing <user|instance>` picks whose:
+  the signed-in user (`user`, the default) or the owner of the instance you signed in to
+  (`instance`). It overrides the `aiBilling` setting in `package.json`, applies only to the Xano
+  Engine, and `local update` takes it for the engine it restarts.
 
 An engine update restarts the engine, as can a telemetry change (above), and a restarted
 engine starts **empty**: a `--keep-data` run (which the scaffolded
 `npm run xano:deploy` passes) seeds it rather than merging (the deploy that restarted it, or
 the next deploy after `local update`), so rows entered through your app do not survive the
-restart.
+restart. The exception is a project that runs on its own data in `xano/data`: the engine
+restarts on that data and keeps every row ([below](#running-on-your-own-data-xanodata)).
 
 **Operating on it.** After a local deploy, the engine is the backend this project
 tracks, so bare `npx @xano/sdk test run-all`, `env set`, `env pull`, `tables` and
@@ -799,10 +819,13 @@ no builder: work in `xano/`, call its Meta API with `npx @xano/sdk local token`,
 
 | Command | What it does |
 |---|---|
-| `npx @xano/sdk local update` | Moves the pin to the latest engine (`--version <v>`: that one, downgrades included), downloads it, and restarts the project's running engine on it. Commit `package.json`. |
+| `npx @xano/sdk local update` | Moves the pin to the latest engine (`--version <v>`: that one, downgrades included), downloads it, and restarts the project's running engine on it (empty, unless it runs on `xano/data`). Commit `package.json`. |
+| `npx @xano/sdk local list` | The Xano Engines on this machine, marking the ones the SDK started. |
+| `npx @xano/sdk local stop <name>` | Stops one engine by name (`--all` instead: every one the SDK started on this machine). |
+| `npx @xano/sdk local token` | Prints the engine's Meta API bearer (`--json` adds its url and workspace id). A restart mints a new one. |
 | `npx @xano/sdk local cache list` | Each cached engine version, its size on disk, and the engines running on it. |
-| `npx @xano/sdk local cache clear` | Removes every cached engine (`--version <v>`: just that one). An engine running on a removed version is stopped first; the next deploy fetches it again. |
-| `npx @xano/sdk local cache fetch` | Downloads and verifies the latest engine for this machine (`--version <v>`: that one) into the cache, so a later `deploy --local` on it runs with no network. Runs outside a project and never touches the pin; an engine already cached downloads nothing. `--json`: `{ version, downloaded, path }`. |
+| `npx @xano/sdk local cache clear` | Removes every cached engine (`--version <v>`: just that one — a version, `latest`, `override`, or an override's `src-…` id from `cache list`). An engine running on a removed version is stopped first; the next deploy fetches it again. |
+| `npx @xano/sdk local cache fetch` | Downloads and verifies the latest engine for this machine (`--version <v>`: that one) into the cache, so a later `deploy --local` on it runs with no network. Runs outside a project and never touches the pin; an engine already cached downloads nothing. `--json`: `{ version, downloaded, path }`. With `XANOSDK_ENGINE_OVERRIDE` set it fetches nothing (`skipped: "override"`), and it refuses while `XANOSDK_ENGINE_RELEASES_URL` is set (below). |
 
 #### Connecting a coding agent
 
@@ -905,7 +928,8 @@ there instead (and says so in the build log), so that route boots — an unknown
 The cache above holds the engine **binaries**. A running engine keeps its own **runtime data** —
 its unpacked runtime files, its logs, and the records of running engines — beside them, under
 `engine/` in the same directory (`~/.xanosdk/local-engine`, or `XANOSDK_ENGINE_HOME`): in
-`engine/Library/Caches` on macOS and `engine/.cache` on Linux, the directory holding `dist`,
+`engine/Library/Caches` on macOS, `engine/.cache` on Linux and `engine/AppData/Local` on Windows,
+the directory holding `dist`,
 `instances` and `logs` folders. Its `logs` folder holds one file per engine start; a start that
 fails names it.
 
@@ -990,7 +1014,7 @@ unset XANOSDK_ENGINE_OVERRIDE        # next deploy is back on the pinned version
 holding an `index.json` like the default, `https://cdn.xano.com/releases/engine`. Its
 engines are downloaded fresh on every deploy and kept apart from the version cache, and the
 deploy runs its latest without reading or writing the pin or checking for updates;
-`npx @xano/sdk local update` refuses while it is set.
+`npx @xano/sdk local update` and `npx @xano/sdk local cache fetch` refuse while it is set.
 
 ### The release flow
 
@@ -1441,10 +1465,16 @@ removes it.
 
 ### Pulling a backend into a project
 
-`npx @xano/sdk pull <source>` refreshes `xano/` in a project that already has a frontend, a lockfile,
+`npx @xano/sdk pull [source]` refreshes `xano/` in a project that already has a frontend, a lockfile,
 and a git history — where `npx @xano/sdk init --from <source>` writes a whole new project instead. It
-takes the same source vocabulary everything else does: `release:<name>`, `ephemeral:<name>`,
-`tenant:<name>`, `workspace`, or a bundle path.
+takes the same backend vocabulary everything else does: `release:<name>`, `ephemeral[:<name>]`,
+`local[:<name>]`, `tenant:<name>` or `workspace`; left off, the backend this project last deployed
+to. It refreshes from a live backend only: a bundle file is refused, with the
+`npx @xano/sdk generate` (or `init --from`) that decodes one.
+
+`--exclude microservice` leaves the workspace's microservices out of the project and records that
+in `package.json`, so every later pull, `workspace diff` and release leaves them out too (`init
+--from` takes it as well).
 
 ```bash
 npx @xano/sdk pull release:v1        # refresh xano/ from a release (keeps files you added)
@@ -1764,8 +1794,9 @@ recognizes a workspace it has deployed to before. A `--replace` keeps the identi
 project sends, so a workspace it rebuilt is one of those. Deploying into one built by hand
 matches nothing: every object is a create, and with `--prune` the workspace is emptied and rebuilt rather than updated. The
 preview says so in as many words when it happens. To adopt objects that are already there,
-pin their `guid` on the matching defs first. Deploys are **authenticated over OAuth** — sign in once,
-and the CLI refreshes tokens automatically. The target instance comes from your token
+pin their `guid` on the matching defs first. A deploy to a real destination uses your stored
+credential — an OAuth sign-in, which the CLI refreshes automatically, or a meta API token
+([Credential profiles](#credential-profiles)). The target instance comes from your token
 (never a stray flag), and the CLI prints what it's about to do before it touches anything.
 
 **A name the workspace already uses for a different object refuses the release.** Before the
@@ -1838,4 +1869,5 @@ XANO_INSTANCE_URL=… XANO_WORKSPACE_ID=… XANO_META_TOKEN=… npx @xano/sdk de
 > ⚠️ A deploy without `--keep-data` is a full replace of the target environment, including
 > its table records, before importing. The blast radius is your own Xano Engine or disposable ephemeral — but anything
 > you only ever created by hand in it (or any data it accumulated) is gone. That's exactly
-> why a real workspace or tenant is reached only by naming it, with `deploy --to`.
+> why a real workspace or tenant is reached only by naming it, with `deploy --to`. (A project
+> that runs on its own data in `xano/data` is the exception: its deploys always merge.)

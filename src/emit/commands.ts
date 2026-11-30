@@ -1863,7 +1863,8 @@ export const COMMANDS = {
         summary:
           "Move this project's pinned engine to the latest release (or `--version <v>`, downgrades " +
           "included), download it, and restart the project's running engine on it — the restarted " +
-          "engine starts empty, so the next deploy seeds it. Writes package.json: commit it",
+          "engine starts empty, so the next deploy seeds it (a project on its own data in `xano/data` keeps " +
+          "its rows). Writes package.json: commit it",
         flags: [
           {
             key: "engine-version",

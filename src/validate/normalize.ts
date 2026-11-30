@@ -891,6 +891,20 @@ const DEFAULT_TABLE_BLOCK_MEMBERS: Record<"audit" | "audit_log", Record<string, 
   },
 };
 
+/**
+ * An audit log's binding with its row id dropped when the guid names the table.
+ *
+ * `table_id` is the audited table's row id in ONE workspace. On import the
+ * engine fills it in from `table_guid`, so an SDK bundle carries a placeholder
+ * and two environments carry different numbers for the same table. The guid is
+ * the identity and still compares. A binding with no guid is left alone.
+ */
+function auditLogBoundByGuid(v: unknown): unknown {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return v;
+  const { table_id: _id, ...rest } = v as Record<string, unknown>;
+  return typeof rest.table_guid === "string" && rest.table_guid !== "" ? rest : v;
+}
+
 function isDefaultTableBlock(key: "audit" | "audit_log", v: unknown): boolean {
   if (isEmptyArray(v)) return true;
   if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
@@ -2050,7 +2064,9 @@ export function normalize<T>(value: T): T {
             })()
           : k === "runtime"
             ? (liveAsyncRuntime(stored) ?? stored)
-            : stored;
+            : k === "audit_log"
+              ? auditLogBoundByGuid(stored)
+              : stored;
       // A saved test's auth `token` is dropped from BOTH sides. It is an
       // expiring credential, so the decoder deliberately does not write it into
       // a committed tree (it reports the omission instead) — and comparing a

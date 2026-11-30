@@ -25,6 +25,7 @@ export const SDK_RUNTIME_EXPORTS: readonly string[] = [
   "arrayMap",
   "arrayUnion",
   "assertLambdaBody",
+  "auditLog",
   "auth",
   "bitwiseAnd",
   "bitwiseOr",

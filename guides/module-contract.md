@@ -104,6 +104,12 @@ for a single export matching `/^register[A-Z]/`. Real exports are read, not pros
 can mistake a comment for code. Two matching exports is a refusal rather than a guess, and
 the refusal says the manifest field is what settles it.
 
+Two modules that predate the field are wired from options the SDK carries for them:
+`@xano-sdk/auth` gets `canonical: "authn"`, and `@xano-sdk/chatbot` gets `authTable` from
+`@xano-sdk/auth`'s `userTable` (left unwired, naming the package, when auth is not installed).
+A module's own `"options"` always wins over these, so declaring the field is still the way to
+say what your call needs.
+
 ### Point somewhere useful
 
 Declare a `homepage` in your `package.json`. It is where a refusal sends the reader when the
