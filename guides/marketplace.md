@@ -137,11 +137,16 @@ entirely, and `install` refuses it.
 
 ### Pointing the reads somewhere else
 
-`XANOSDK_MARKETPLACE_URL` repoints all three read verbs. The catalogue host is otherwise
-hardcoded in a published package, so a move would break every installed copy of the CLI at
-once and only a release would fix it. A base with a path works too, so an ephemeral or a
-tenant (`https://<instance>/tenant/<name>`) can stand in for it. See
-[Environment & identity](environment.md).
+The reads come from one static file on Xano's CDN,
+`https://cdn.xano.com/releases/marketplace/index.json`, published from the Xano Release Manager on
+every catalogue change. `XANOSDK_MARKETPLACE_URL` repoints all three read verbs:
+
+- A URL ending in `.json` is another catalogue file, read the same way.
+- Any other URL is a Xano workspace that serves the catalogue routes, such as an ephemeral of the
+  Release Manager for testing a listing before it is published. A base with a path works too, so a
+  tenant (`https://<instance>/tenant/<name>`) can stand in for it.
+
+See [Environment & identity](environment.md).
 
 ## Installing
 

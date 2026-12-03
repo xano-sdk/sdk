@@ -1,6 +1,6 @@
 {
   "name": "xanosdk",
-  "version": "1.0.34",
+  "version": "1.0.35-dev.8",
   "description": "TypeScript SDK that compiles a typed Xano workspace into the importable packageExport JSON bundle.",
   "coverage": {
     "objectKinds": {
