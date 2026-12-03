@@ -1016,6 +1016,19 @@ engines are downloaded fresh on every deploy and kept apart from the version cac
 deploy runs its latest without reading or writing the pin or checking for updates;
 `npx @xano/sdk local update` and `npx @xano/sdk local cache fetch` refuse while it is set.
 
+A dev or stage build of the SDK (`npm i @xano/sdk@dev`, `@xano/sdk@stage`) also follows that
+channel's engine: its `latest` is the newest of the channel's prereleases (`v0.2.22-dev.1`,
+from `https://cdn.xano.com/releases/engine-dev`) and the stable releases, so a newer stable
+release still wins. A released SDK reads only the stable releases. `XANOSDK_ENGINE_CHANNEL`
+(`stable`, `dev` or `stage`) overrides the channel either way. A pinned prerelease resolves
+from its own channel whichever SDK runs it.
+
+Marketplace modules' peer ranges cover released SDKs only, so in a project that uses modules,
+install a dev or stage build with `npm i @xano/sdk@dev --legacy-peer-deps`. The next
+`xanosdk upgrade` (or `marketplace install`) writes `legacy-peer-deps=true` to the project's
+`.npmrc`, so a plain `npm install` works after that; it takes the line out once the project is on
+a release again.
+
 ### The release flow
 
 This is the path to a real destination. Each step leaves something the next one can name:
