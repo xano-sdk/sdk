@@ -81,7 +81,7 @@ rows) one time.
 
 | Variable | What it does |
 |---|---|
-| `XANOSDK_MARKETPLACE_URL` | Base URL the `npx @xano/sdk marketplace` reads hit, instead of the published catalogue. Repoints the three read verbs without waiting for a release. A path is kept, so `https://<instance>/tenant/<name>` works. |
+| `XANOSDK_MARKETPLACE_URL` | Where the `npx @xano/sdk marketplace` reads go, instead of the published catalogue file (`https://cdn.xano.com/releases/marketplace/index.json`). A URL ending in `.json` is read as a catalogue file; any other URL is a Xano workspace serving the catalogue routes, and a path is kept, so `https://<instance>/tenant/<name>` works. |
 | `XANOSDK_AI_CATALOG_URL` | Host `npx @xano/sdk ai models` reads the Xano AI model catalog from, instead of the server you signed in at (or the default one). A base path is kept. |
 | `XANOSDK_EXCLUDE` | Kinds to leave out of every pull, generate, diff and release, comma-separated (`microservice`) — the same as `--exclude`, without recording it in `package.json`. A name this SDK cannot exclude is ignored with a note. |
 | `XANO_PUBLISHED_FROM` | Who a published frontend build's description names (`Published from Xano Studio · commit a119141`), instead of `the CLI`. |
