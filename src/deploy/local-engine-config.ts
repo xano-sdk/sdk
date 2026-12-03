@@ -22,6 +22,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { LOOPBACK_HOSTS } from "./local-engine-handshake.js";
+import { ENGINE_VERSION_BODY } from "./local-engine-channel.js";
 
 /**
  * A platform the engine publishes a binary for, spelled as node's
@@ -250,8 +251,8 @@ export type EngineSourceSpec =
  */
 export const LOCAL_ENGINE_OVERRIDE_ENV = "XANOSDK_ENGINE_OVERRIDE";
 
-/** A version as an override may spell it: the leading `v` is optional. */
-const OVERRIDE_VERSION = /^v?\d+\.\d+\.\d+$/;
+/** A version as an override may spell it, a dev or stage prerelease included: the leading `v` is optional. */
+const OVERRIDE_VERSION = new RegExp(`^v?${ENGINE_VERSION_BODY}$`);
 
 /**
  * An override value read by its shape: a version is that release, anything
