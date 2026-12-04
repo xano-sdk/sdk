@@ -122,7 +122,7 @@ import { objectDigests, syncDigests } from "../deploy/sync-baseline.js";
 import type { SyncTarget } from "./sync-record.js";
 import { REFERENCEABLE_KIND_PAYLOAD_KEYS, rawDeriveGuid } from "../refs/guid.js";
 import { envValuesOf, payloadOf, planTypeSection, rowLabeler, sectionKind, uniqueIndexLabels } from "../deploy/live-diff.js";
-import { assertStorageModesKept, discloseCanonicalMoves, storageChangesPayload, movesClause, type CanonicalMove, type PairedColumns } from "./plan-disclosure.js";
+import { assertStorageModesKept, checkMicroserviceSupport, discloseCanonicalMoves, storageChangesPayload, movesClause, type CanonicalMove, type PairedColumns } from "./plan-disclosure.js";
 import { pipedYes, retryCommand, withheldNote } from "./retry-command.js";
 import {
   assertStaticHostExists,
@@ -3973,6 +3973,16 @@ export async function runReleaseCommand(
     for (const dir of staticDirsOf(args)) await assertNoSeedLeaks(dir, nonPublicSeedValues);
   }
 
+  // Microservices the target's instance cannot run: they land and never start,
+  // so this warns before the destination is read or written, and on a dry run
+  // too, so the preview says what the apply will. Only for a hosted
+  // destination, the one a caller hands its credential for; a bundle that
+  // defines none makes no read.
+  const bundleObject = loaded.bundleObject ?? (JSON.parse(bundle) as Bundle);
+  if (opts.auth !== undefined) {
+    await checkMicroserviceSupport(bundleObject, auth, { subject: "this deploy", compiled: loaded.bundleObject !== undefined });
+  }
+
   // The derived-artifact hooks: after the compile, before the destination is
   // read or written, so a check that does not pass refuses this merge exactly
   // as it refuses every other deploy. A `--dry-run` writes nothing, so its
@@ -3983,7 +3993,7 @@ export async function runReleaseCommand(
     await runBundleHooks(
       toolchain.loaded,
       {
-        bundle: loaded.bundleObject ?? (JSON.parse(bundle) as Bundle),
+        bundle: bundleObject,
         // Absent on the `--bundle <path>` branch: the project did not compile it.
         entry: args.file,
         cwd: process.cwd(),
@@ -5177,7 +5187,7 @@ export async function runReleaseCommand(
         "static.upload-failed",
         [message],
       );
-      if (!upToDate) noteStaticTakenDown(staticRead?.teardown, unknown);
+      if (!upToDate) noteStaticTakenDown(staticRead?.teardown, unknown ? "unknown" : "failed");
       detail(staticRetryHint(args.static, to, args, err));
       process.exitCode = unknown ? EXIT_OUTCOME_UNKNOWN : EXIT_STATIC_FAILED;
     } finally {

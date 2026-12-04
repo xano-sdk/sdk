@@ -2,21 +2,23 @@
  * Instance-capability requirements of a compiled bundle.
  *
  * The Xano editor greys out statements an instance cannot run: the redis family
- * without cache support, `lambda` and direct SQL behind a plan, microservice
- * calls, the zip family on a free instance, Datadog and Webflow behind a support
- * flag. The SDK authors against the whole catalog, so a workspace using
+ * without cache support, `lambda` and direct SQL behind a plan, the zip family
+ * on a free instance, Datadog and Webflow behind a support flag. Microservice
+ * definitions need microservice support on the instance that runs them. The
+ * SDK authors against the whole catalog, so a workspace using
  * `s.redis.ratelimit` type-checks, exports and deploys clean onto an instance
  * that cannot run it — and fails on the first request.
  *
- * This is the static half of closing that: it cannot know what the TARGET
- * supports (nothing in a CLI token exposes the flag set), but it can say
+ * This is the static half of closing that, and it is informational: it says
  * exactly what the bundle NEEDS, which is enough to check a plan by hand before
  * a promote lands on an instance that differs from the ephemeral it was built
  * on. That is the case where this bites hardest — the failure is invisible until
- * production.
+ * production. Microservice support is the one capability a deploy checks
+ * against the target instance itself; the rest are left to that human check.
  *
  * The mapping is the editor's own gating predicate per statement, read once and
- * recorded here by the stored `mvp:*` name. It is deliberately CONSERVATIVE: a
+ * recorded here by the stored `mvp:*` name, plus the payload sections whose
+ * objects need a capability to run at all. It is deliberately CONSERVATIVE: a
  * statement no gate covers is absent, rather than assigned a plausible
  * capability. A false "you need X" is worse than a missing one — it sends
  * someone to buy a plan they already have, or to rewrite working code.
@@ -33,13 +35,14 @@ export interface Capability {
   readonly effect: string;
   /**
    * Set when the local Xano Engine (the default `deploy` target) is KNOWN to
-   * lack it: what to do instead. Absent means nothing is known either way.
+   * lack it: what to do instead. Absent means nothing is known either way. A
+   * deploy that KNOWS it is landing on the local engine reports the capability
+   * as unavailable there, rather than as unchecked.
    */
   readonly localEngine?: string;
   /**
-   * What the local Xano Engine answers a statement needing it, quoted. Set with
-   * {@link localEngine}: a deploy that KNOWS it is landing on the local engine
-   * reports the capability as unavailable there, rather than as unchecked.
+   * What the local Xano Engine answers a statement needing it, quoted. Only
+   * with {@link localEngine}, and only when that answer was measured.
    */
   readonly localEngineRefusal?: string;
 }
@@ -74,7 +77,11 @@ export const CAPABILITIES = {
   },
   microservice: {
     label: "microservice support",
-    effect: "`s.microservice.request`",
+    // The definitions, not the call: `s.microservice.request` runs on any
+    // instance, and only a defined microservice needs the instance to run it.
+    effect: "every microservice definition",
+    localEngine:
+      "the local Xano Engine cannot run microservices (it has no cluster) — exercise them on an instance with microservice support",
   },
   realtimeV2: {
     label: "realtime (v2) support",
@@ -139,7 +146,6 @@ export const STATEMENT_CAPABILITIES: Readonly<Record<string, readonly Capability
   "mvp:lambda": ["lambda"],
   "mvp:async_function_await": ["premiumInstance"],
   "mvp:dbo_direct_query": ["premiumInstance", "directQuery"],
-  "mvp:microservice_request": ["microservice"],
   "mvp:realtime_publish": ["realtimeV2"],
   "mvp:realtime_kick": ["realtimeV2"],
   // Files. The zip family is gated on the instance not being FREE; the readers
@@ -167,6 +173,15 @@ export const STATEMENT_CAPABILITIES: Readonly<Record<string, readonly Capability
   "mvp:datadog_log_bulk": ["datadog"],
   "mvp:datadog_metric": ["datadog"],
   "mvp:datadog_metric_bulk": ["datadog"],
+};
+
+/**
+ * Payload section → the capability every object in it needs. A non-empty
+ * section is the requirement, whatever the objects carry: a disabled
+ * microservice is still one the instance would be asked to hold.
+ */
+export const PAYLOAD_CAPABILITIES: Readonly<Record<string, CapabilityId>> = {
+  microservice: "microservice",
 };
 
 /**
@@ -216,7 +231,7 @@ export interface CapabilityRequirement {
   readonly id: CapabilityId;
   readonly label: string;
   readonly effect: string;
-  /** The stored statement names in this bundle that need it, sorted. */
+  /** The stored statement names in this bundle that need it, sorted. Empty for a payload-section requirement. */
   readonly statements: readonly string[];
   /** The objects those statements sit in (nearest named ancestor), sorted. */
   readonly objects: readonly string[];
@@ -231,18 +246,34 @@ export interface CapabilityRequirement {
  *
  * Walks the bundle for statement names rather than re-encoding the defs, so it
  * sees exactly what will be deployed — including anything a `raw()` escape hatch
- * put there, which a def-level walk would miss.
+ * put there, which a def-level walk would miss. A payload section listed in
+ * {@link PAYLOAD_CAPABILITIES} adds its capability for each object in it.
  */
 export function bundleCapabilities(bundle: unknown): CapabilityRequirement[] {
   const statements = new Map<CapabilityId, Set<string>>();
   const objects = new Map<CapabilityId, Set<string>>();
   // What {@link effectOf} narrows by: the statement name, or `<name>@<mode>`.
   const effects = new Map<CapabilityId, Set<string>>();
-  const need = (id: CapabilityId, name: string, effect: string, context: string): void => {
-    (statements.get(id) ?? statements.set(id, new Set()).get(id)!).add(name);
-    (effects.get(id) ?? effects.set(id, new Set()).get(id)!).add(effect);
+  // `name` is undefined for a payload-section requirement: no statement asked.
+  const need = (id: CapabilityId, name: string | undefined, effect: string | undefined, context: string): void => {
+    const names = statements.get(id) ?? statements.set(id, new Set()).get(id)!;
+    if (name !== undefined) names.add(name);
+    if (effect !== undefined) (effects.get(id) ?? effects.set(id, new Set()).get(id)!).add(effect);
     if (context !== "") (objects.get(id) ?? objects.set(id, new Set()).get(id)!).add(context);
   };
+
+  const payload = (bundle as { payload?: unknown } | null | undefined)?.payload;
+  if (payload !== null && typeof payload === "object") {
+    for (const [section, id] of Object.entries(PAYLOAD_CAPABILITIES)) {
+      const rows = Object.hasOwn(payload, section) ? (payload as Record<string, unknown>)[section] : undefined;
+      if (!Array.isArray(rows)) continue;
+      for (const row of rows) {
+        const own = (row as { name?: unknown } | null)?.name;
+        const label = typeof own === "string" && own !== "" ? `${sdkKindName(section, row as object)} "${own}"` : "";
+        need(id, undefined, undefined, label);
+      }
+    }
+  }
 
   // `key` is the property the node was reached through: under `payload`, the
   // section — so an object is named with its kind (`middleware "write_rl"`).
@@ -307,11 +338,13 @@ export interface CapabilityReport {
 /**
  * Render {@link bundleCapabilities}' result for a deploy.
  *
- * Nothing in a CLI token exposes a cloud instance's flag set, so a capability
- * is listed for a human to check. The local Xano Engine is the exception: when
- * it is the target, a capability it is known to lack (one carrying
- * {@link Capability.localEngineRefusal}) is reported as UNAVAILABLE there, with
- * what the engine answers and where to exercise it instead.
+ * Informational: each capability is listed for a human to check against the
+ * plan of anything the bundle is promoted to. Microservice support is checked
+ * against the target instance at deploy, separately from this report. The local
+ * Xano Engine is the exception: when it is the target, a capability it is known
+ * to lack (one carrying {@link Capability.localEngine}) is reported as
+ * UNAVAILABLE there, with what the engine answers when that is known
+ * ({@link Capability.localEngineRefusal}) and where to exercise it instead.
  */
 export function capabilityReport(
   needs: readonly CapabilityRequirement[],
@@ -326,12 +359,15 @@ export function capabilityReport(
     const where = need.objects.length
       ? ` (e.g. ${need.objects[0]}${need.objects.length > 1 ? ` +${need.objects.length - 1} more` : ""})`
       : "";
-    if (opts.localEngine && need.localEngineRefusal !== undefined) {
+    if (opts.localEngine && need.localEngine !== undefined) {
       unavailable.push({
         id: need.id,
         message:
-          `${need.label} is unavailable on the local Xano Engine: ${need.effect} returns ${need.localEngineRefusal} ` +
-          `there${where}. Exercise it on an ephemeral (\`deploy --ephemeral\`).`,
+          need.localEngineRefusal !== undefined
+            ? `${need.label} is unavailable on the local Xano Engine: ${need.effect} returns ${need.localEngineRefusal} ` +
+              `there${where}. Exercise it on an ephemeral (\`deploy --ephemeral\`).`
+            : // Nothing quoted to report: say what is known, and where to go instead.
+              `${need.label} is unavailable on the local Xano Engine${where}: ${need.localEngine}`,
       });
       return `${need.label} — ${need.effect}${where}; unavailable on the local Xano Engine`;
     }
@@ -341,7 +377,9 @@ export function capabilityReport(
     info: {
       heading: `This bundle needs ${needs.length} instance capabilit${needs.length === 1 ? "y" : "ies"}:`,
       lines,
-      footer: "Check these against the plan of anything you promote to; the deploy cannot.",
+      footer:
+        "Informational: what the bundle needs. A deploy checks microservice support against the target instance; " +
+        "check the rest against the plan of anything you promote to.",
     },
     unavailable,
   };

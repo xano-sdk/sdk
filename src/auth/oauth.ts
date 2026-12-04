@@ -24,6 +24,7 @@
 import * as client from "openid-client";
 import { getOrRegisterClient, clearClient } from "./client-store.js";
 import { registerSecret } from "../util/secrets.js";
+import { channelOfVersion, sdkPackageVersion } from "../deploy/local-engine-channel.js";
 import { debugEnabled, describeTransportFailure, httpFailure, isTimeoutError, statusLabel } from "../util/http.js";
 
 /**
@@ -52,8 +53,25 @@ export const SOFTWARE_ID = "xanosdk";
  */
 export const FIRST_PARTY_CLIENT_ID = "xanosdk";
 
-/** Default Xano control-plane OAuth host when none is configured. */
-export const DEFAULT_AUTH_HOST = "https://app.xano.com";
+/**
+ * The Xano control plane a build signs in to when nothing names one (DEV-10469): a release signs in
+ * to app.xano.com, and a dev or stage build (`1.0.35-dev.1`, `@xano/sdk@dev`) to that environment's
+ * own, as its engine follows that channel too. `--origin`, `$XANO_ORIGIN` and a saved sign-in each
+ * take precedence.
+ */
+export function defaultAuthHost(sdkVersion: string | null): string {
+  switch (channelOfVersion(sdkVersion ?? "")) {
+    case "dev":
+      return "https://app.dev.xano.com";
+    case "stage":
+      return "https://app.stage.xano.com";
+    default:
+      return "https://app.xano.com";
+  }
+}
+
+/** Default Xano control-plane OAuth host when none is configured: this build's ({@link defaultAuthHost}). */
+export const DEFAULT_AUTH_HOST = defaultAuthHost(sdkPackageVersion());
 
 /**
  * The scope that lets a sign-in obtain a short-lived Xano AI credential for a
