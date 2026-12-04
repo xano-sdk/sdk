@@ -463,7 +463,7 @@ export interface ParsedArgs {
    * a source that could not be packed (said as `static.source-skipped`).
    */
   staticAppSource?: AppSourcePack | undefined;
-  /** `--origin <origin>`: Xano control-plane OAuth host. Default: $XANO_ORIGIN, then https://app.xano.com. */
+  /** `--origin <origin>`: Xano control-plane OAuth host. Default: $XANO_ORIGIN, then the build's own (app.xano.com for a release, app.dev/app.stage.xano.com for a dev or stage build). */
   authHost: string | undefined;
   /** `--config <path>`: explicit credential file. Default: $XANO_CONFIG, then ./.xano/auth.json. */
   authFile: string | undefined;

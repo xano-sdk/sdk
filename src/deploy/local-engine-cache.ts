@@ -45,6 +45,8 @@ import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { atomicWrite } from "../util/atomic-write.js";
 import { sha256Hex } from "../util/sha256.js";
 import { localEngineBinDir, localEngineHome } from "./local-engine-config.js";
+import { ENGINE_VERSION_BODY } from "./local-engine-channel.js";
+import { compareSemver, parseSemver } from "../emit/semver.js";
 
 /**
  * The executable inside a cache entry. Named by US, not by the archive — with
@@ -102,11 +104,12 @@ export interface EngineCacheEntry {
 }
 
 /**
- * A canonical release version, `vMAJOR.MINOR.PATCH` — the shape the pin stores, a
- * record names, and a release directory is called. The only version shape a path
- * is ever built from.
+ * A canonical release version, `vMAJOR.MINOR.PATCH` or a dev or stage prerelease of one
+ * (`v0.2.22-dev.1`, DEV-10470) — the shape the pin stores, a record names, and a release
+ * directory is called. The only version shape a path is ever built from: digits, dots and
+ * one fixed word, so never a separator or `..`.
  */
-export const RELEASE_VERSION = /^v\d+\.\d+\.\d+$/;
+export const RELEASE_VERSION = new RegExp(`^v${ENGINE_VERSION_BODY}$`);
 
 /** An override directory name: a fixed prefix and a truncated hex digest. */
 const OVERRIDE_DIR = /^src-[0-9a-f]{16}$/;
@@ -327,25 +330,18 @@ function entriesMatching(pattern: RegExp, env: NodeJS.ProcessEnv): EngineCacheEn
   return names.flatMap((name) => entryAt(join(bin, name), name) ?? []);
 }
 
-/** `v1.2.3` as three numbers, for ordering. Only ever called on a name {@link RELEASE_VERSION} accepted. */
-function semverParts(version: string): number[] {
-  return version.slice(1).split(".").map(Number);
-}
-
 /**
  * Every cached release, newest VERSION first.
  *
  * By semver rather than fetch time or spelling: `v0.1.10` is newer than
- * `v0.1.9`, and pulling an older pin onto a machine does not make it the
+ * `v0.1.9`, `v0.2.22-dev.1` sits between `v0.2.21` and `v0.2.22`, and pulling an older pin onto a machine does not make it the
  * newest engine it has.
  */
 export function listReleaseEntries(env: NodeJS.ProcessEnv = process.env): EngineCacheEntry[] {
-  return entriesMatching(RELEASE_VERSION, env).sort((a, b) => {
-    const pa = semverParts(a.version!);
-    const pb = semverParts(b.version!);
-    for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pb[i]! - pa[i]!;
-    return 0;
-  });
+  // Only names RELEASE_VERSION accepted reach here, and every one of them parses.
+  return entriesMatching(RELEASE_VERSION, env).sort((a, b) =>
+    compareSemver(parseSemver(b.version!)!, parseSemver(a.version!)!),
+  );
 }
 
 /**

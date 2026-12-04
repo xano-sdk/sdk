@@ -5177,7 +5177,7 @@ export async function runReleaseCommand(
         "static.upload-failed",
         [message],
       );
-      if (!upToDate) noteStaticTakenDown(staticRead?.teardown, unknown);
+      if (!upToDate) noteStaticTakenDown(staticRead?.teardown, unknown ? "unknown" : "failed");
       detail(staticRetryHint(args.static, to, args, err));
       process.exitCode = unknown ? EXIT_OUTCOME_UNKNOWN : EXIT_STATIC_FAILED;
     } finally {

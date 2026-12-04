@@ -3059,6 +3059,16 @@ export function republishNote(
   /** When the republish failed: the frontends warned about before the import, and what a read found of each. */
   frontends?: { warned: readonly string[]; states: Readonly<Record<string, FrontendAfterFailure>> },
 ): string {
+  // A source build the host accepted and is still building (DEV-10515): not a
+  // failed republish, even with no address yet.
+  if (republished.building === true) {
+    const where = republished.url === undefined ? "at an address of its own" : `at ${republished.url}`;
+    const building = `The frontend was republished — a replace clears it — and the host is building it from source: it goes live ${where} if that build succeeds`;
+    return unknown
+      ? `${building}. It runs against whichever backend the environment now holds: its previous one, or this ` +
+          `deploy's if the import landed after all.`
+      : `${building}, and runs against this environment's PREVIOUS backend until a deploy imports cleanly.`;
+  }
   if (republished.url === undefined) return failedRepublishNote(republished, unknown, frontends);
   const checked =
     republished.verified === true ? ", verified live" : republished.verified === false ? ", not yet confirmed live" : "";
@@ -4514,7 +4524,10 @@ async function deployEphemeralGuarded(
   // The pre-import notice is skipped under `--static` — the new frontend was
   // going to replace the old one — so when it did not, what the replace took
   // down is said here, or the reader learns it from a dead bookmark.
-  if (published?.error !== undefined) noteStaticTakenDown(staticTeardown, published.completed === "unknown");
+  if (published?.error !== undefined) noteStaticTakenDown(staticTeardown, published.completed === "unknown" ? "unknown" : "failed");
+  // A source build the host is still building has no address yet (DEV-10515):
+  // neither note above fires, so the URL the replace took down is said here.
+  else if (published?.building === true && published.url === undefined) noteStaticTakenDown(staticTeardown, "building");
 
   let microservicesError: MicroservicesError | undefined;
   const microservices = await verifyMicroservices(auth, baseUrl, {
@@ -4605,6 +4618,13 @@ export interface StaticPublishSummary {
   /** The site did not exist on the target, and this publish created it. */
   createdSite?: true;
   /**
+   * The host took the upload as an app's source (a `package.json` at its root)
+   * and is building it: the build goes live only once it succeeds. `url` is
+   * the site's address (absent on a site that has never served a build), and
+   * `verified` is absent, since nothing waited for it. Absent otherwise.
+   */
+  building?: true;
+  /**
    * A nested frontend (`frontend/<site>/`): one entry per app, each published
    * to its own site, in folder order. The top-level fields then describe the
    * FIRST app, so a reader of one site (`--site <name>`) reads them as before.
@@ -4655,6 +4675,8 @@ export interface StaticSitePublish {
   /** The source archive sent beside this site's build. */
   source?: StaticSourceReport;
   createdSite?: true;
+  /** The host is building this site's upload from source: see {@link StaticPublishSummary.building}. */
+  building?: true;
 }
 
 /** Where a static frontend is uploaded: an env base URL + workspace id, with a display label. */
@@ -4715,7 +4737,7 @@ export async function deployStaticTo(
     const { apps, createHost: _named, appSource: _one, ...rest } = opts;
     return deployStaticSites(apps, auth, target, env, explicit, skipLiveness, routing, rest);
   }
-  const { deployStaticHost } = await import("../deploy/static-host.js");
+  const { declaresHostBuild, deployStaticHost } = await import("../deploy/static-host.js");
 
   // The app's own folder, packed before sign-in, when no archive was handed over.
   const packed = opts.source === undefined ? opts.appSource : undefined;
@@ -4827,15 +4849,52 @@ export async function deployStaticTo(
     }
   }
 
-  success("Static host deployed");
-  if (sh.url) link(sh.url);
+  if (sh.building === true && declaresHostBuild(dir) === false) {
+    // A source build with nothing to run (DEV-10515): the host's build looks
+    // for these scripts only and runs none. What follows is the platform's:
+    // a current one fails the build (it never serves a project's root), an
+    // older one serves the folder as uploaded. Accepted, so not a refusal
+    // here; said apart so a reader does not wait on a build that is not one.
+    warn(
+      `The static host took ${dir} as an app's source: it has a package.json at its root, which declares no ` +
+        `\`build\` script (nor \`build:prod\` or \`build:production\`), so the host has nothing to build it with. ` +
+        `Depending on the platform, that build fails and nothing of this upload goes live, or the folder (its dist/, ` +
+        `if it has one) is served as uploaded.`,
+      "static.no-build-script",
+      [
+        "Publish a folder without a package.json at its root (the build output), or give package.json a `build` script that writes the site.",
+      ],
+    );
+  } else if (sh.building === true) {
+    // A source build (DEV-10515): accepted, and live only once the host has
+    // built it, so not "deployed". Said so it holds on a platform from before
+    // DEV-10311 too, which points the site at the build at once (and answers
+    // 404 until it is built) rather than keeping the previous one.
+    warn(
+      `The static host is building ${dir} from source: it has a package.json at its root, so the host runs the app's ` +
+        `build and serves what that build writes, not these files. ` +
+        (sh.url === undefined
+          ? `The site has no address until that build succeeds.`
+          : `It goes live at ${sh.url} once that build succeeds.`),
+      "static.building",
+      [
+        "The site's page in the Xano dashboard (Static Hosting) shows the build's progress and log.",
+        "To publish these files as they are, publish a folder without a package.json at its root (the build output).",
+      ],
+    );
+  } else {
+    success("Static host deployed");
+    if (sh.url) link(sh.url);
+  }
 
   // Confirm the edge is serving THIS build before calling it done. The build POST
   // 200 only means the archive was ingested — a cold pod can still 503 and a
   // redeploy can route the previous build for a window. Poll `X-Xano-Canonical`
   // until it matches this build's canonical. Skipped (and reported as before)
   // when opted out, when there's no URL to poll, or when the response carried no
-  // canonical to compare against (older engine / unexpected shape).
+  // canonical to compare against (older engine / unexpected shape). Skipped for
+  // a build the host is still building too: the wait is sized for a cold pod,
+  // not for an install and a build, and one that fails never goes live.
   const published: StaticPublishSummary = {
     url: sh.url,
     routing: sh.routing,
@@ -4852,8 +4911,9 @@ export async function deployStaticTo(
       : {}),
     ...(opts.createHost === true && host !== undefined ? { site: host } : {}),
     ...(sh.createdHost === true ? { createdSite: true as const } : {}),
+    ...(sh.building === true ? { building: true as const } : {}),
   };
-  if (skipLiveness || sh.url === undefined || sh.canonical === undefined) {
+  if (skipLiveness || sh.building === true || sh.url === undefined || sh.canonical === undefined) {
     return published;
   }
   const { verifyRollout } = await import("../deploy/verify-rollout.js");
@@ -4931,6 +4991,7 @@ async function deployStaticSites(
       ...(one.staticEnv !== undefined ? { staticEnv: one.staticEnv } : {}),
       ...(one.source !== undefined ? { source: one.source } : {}),
       ...(one.createdSite === true ? { createdSite: true as const } : {}),
+      ...(one.building === true ? { building: true as const } : {}),
     });
   }
   const { site: _site, createdSite: _created, ...lead } = first ?? { url: undefined };
