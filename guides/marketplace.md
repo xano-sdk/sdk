@@ -215,6 +215,14 @@ and npm excludes prereleases from those. An install that npm refuses over a peer
 retried once with `--legacy-peer-deps`, and the retry is reported out loud even when it
 succeeds: that is a tree npm deliberately declined, in a project you have been running.
 
+On a dev or stage SDK (`1.0.35-dev.8`), every module is outside its peer range, so the SDK
+also writes `legacy-peer-deps=true` to the project's `.npmrc`, under a comment that says it
+added the line. A plain `npm install` or `npm ci` (a teammate, CI) then works too. It does
+this when `marketplace install`, `init --marketplace` or `upgrade` finds an npm project with a
+`@xano-sdk/*` module on a prerelease SDK, and says so. Once `upgrade` puts the project back on a
+release, the line goes, and so does `.npmrc` if nothing else is in it. A `legacy-peer-deps` you
+set yourself is never touched.
+
 That retry is why the SDK asks the question again itself, after npm. It reads the module's
 declared range against the running version with a comparison that knows the difference — a
 prerelease CLI and a range shape it cannot parse are both "no opinion", never a mismatch — so

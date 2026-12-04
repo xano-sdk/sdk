@@ -57,6 +57,7 @@ import { spawnSync } from "node:child_process";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import type { ParsedArgs } from "./cli.js";
 import { readVersion } from "./cli.js";
+import { syncPrereleasePeerDepsAndSay } from "./prerelease-npmrc.js";
 import type { CodegenSource } from "./codegen-command.js";
 import { flagName, UsageError, unknownFlag } from "./errors.js";
 import { shellQuote } from "../util/shell-quote.js";
@@ -811,7 +812,7 @@ interface RollbackSnapshot {
   readonly saved: ReadonlyMap<string, string>;
 }
 
-const PASS_ONE_REWRITES = ["package.json", "package-lock.json"] as const;
+const PASS_ONE_REWRITES = ["package.json", "package-lock.json", ".npmrc"] as const;
 
 function snapshotForRollback(dir: string): RollbackSnapshot {
   if (!existsSync(dir)) return { dir, entries: undefined, saved: new Map() };
@@ -1067,6 +1068,9 @@ export async function runInitCommand(args: ParsedArgs): Promise<void> {
     }
     blank();
     moduleOutcome = await installModules(targetDir, modules);
+    // A dev or stage CLI scaffolds its own version, which every module's peer
+    // range excludes: written down, so a plain `npm install` of this project works.
+    syncPrereleasePeerDepsAndSay(targetDir, readVersion());
     // A toolchain module's other peers, as `marketplace install` adds them (one
     // helper, so the two commands leave the same dependencies). Here, in pass
     // one, because the scaffold's package.json merges what pass one recorded and
