@@ -199,6 +199,18 @@ code says whether the frontend is up: `3` with `completed: "no"` when nothing wa
 host refused it, `9` with `completed: "unknown"` when the upload was sent and its answer lost
 (a 5xx, a timeout, a dropped connection) — run `retry`, which settles it either way.
 
+**A `package.json` at the directory's root** makes the upload an app's *source* to a hosted
+instance: the host runs the app's `build` script and serves what that build writes, not the
+files you sent, and the build goes live once it succeeds. The publish then warns
+`static.building` instead of reporting the site deployed, skips the liveness wait, and its
+`--json` carries `building: true`, with `url` the site's address (none on a site that has never
+served a build). The site's page in the dashboard shows the build's progress and log. A
+`package.json` that declares no `build` script (nor `build:prod` or `build:production`) gives that
+build nothing to run: the publish warns `static.no-build-script` instead, since depending on the
+platform the build then fails or the folder (its `dist/`, if it has one) is served as uploaded. To publish
+the files as they are, point at the build output. A Xano Engine you run yourself (on your machine,
+or self-hosted) never builds: it serves such a folder as it is.
+
 A **replacing** deploy clears the target's static hosting — whatever the flags, the replace
 removes it — so a later plain `npx @xano/sdk deploy`, or `deploy --to … --replace` (a workspace, a
 tenant, or an ephemeral named as one), takes a published frontend down. Before the import (and
@@ -1015,6 +1027,19 @@ holding an `index.json` like the default, `https://cdn.xano.com/releases/engine`
 engines are downloaded fresh on every deploy and kept apart from the version cache, and the
 deploy runs its latest without reading or writing the pin or checking for updates;
 `npx @xano/sdk local update` and `npx @xano/sdk local cache fetch` refuse while it is set.
+
+A dev or stage build of the SDK (`npm i @xano/sdk@dev`, `@xano/sdk@stage`) also follows that
+channel's engine: its `latest` is the newest of the channel's prereleases (`v0.2.22-dev.1`,
+from `https://cdn.xano.com/releases/engine-dev`) and the stable releases, so a newer stable
+release still wins. A released SDK reads only the stable releases. `XANOSDK_ENGINE_CHANNEL`
+(`stable`, `dev` or `stage`) overrides the channel either way. A pinned prerelease resolves
+from its own channel whichever SDK runs it.
+
+Marketplace modules' peer ranges cover released SDKs only, so in a project that uses modules,
+install a dev or stage build with `npm i @xano/sdk@dev --legacy-peer-deps`. The next
+`xanosdk upgrade` (or `marketplace install`) writes `legacy-peer-deps=true` to the project's
+`.npmrc`, so a plain `npm install` works after that; it takes the line out once the project is on
+a release again.
 
 ### The release flow
 
