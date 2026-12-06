@@ -155,7 +155,7 @@ npx @xano/sdk init my-app --from ./ws.json        # …or from a bundle already 
 npx @xano/sdk init my-app --from ./export.tar.gz  # …or from a workspace exported from Xano: its data lands in xano/data, and deploy runs on it
 
 npx @xano/sdk status                              # who am I, which workspace, and the env this project last deployed to
-npx @xano/sdk whoami                              # print the scoped user + instance base URL (pretty on a TTY, JSON when piped)
+npx @xano/sdk whoami                              # print the scoped user, instance base URL, and what the instance supports (`capabilities`; pretty on a TTY, JSON when piped)
 npx @xano/sdk profile list                        # every stored credential profile, with the default and the active one marked
 npx @xano/sdk profile show [name]                 # what one profile addresses — never its token
 npx @xano/sdk profile use <name>                  # pin THIS PROJECT to a profile (writes a committed xano.profile.json)

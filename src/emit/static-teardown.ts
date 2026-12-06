@@ -354,17 +354,23 @@ export function staticRetryCommand(
  */
 export function noteStaticTakenDown(
   teardown: StaticTeardown | undefined,
-  /** The publish's outcome is unknown: it may have landed, at a URL of its own (E2E pass 24). */
-  unknown = false,
+  /**
+   * What became of the publish: it `failed`; its outcome is `unknown` (it may
+   * have landed, at a URL of its own, E2E pass 24); or the host is still
+   * `building` it from source and it has no address yet (DEV-10515).
+   */
+  outcome: "failed" | "unknown" | "building" = "failed",
 ): void {
   if (teardown === undefined || teardown.urls.length === 0) return;
   const one = teardown.urls.length === 1;
   warn(
     `The replace took down the frontend${one ? "" : "s"} at ${teardown.urls.join(", ")}, and the publish ` +
       `that was to replace ${one ? "it" : "them"} ` +
-      (unknown
+      (outcome === "unknown"
         ? `may or may not have landed — at a URL of its own if it did; the retry prints where the frontend serves.`
-        : `failed — nothing serves there until a publish succeeds.`) +
+        : outcome === "building"
+          ? `is still being built by the host — nothing serves there now, and it goes live at an address of its own if that build succeeds.`
+          : `failed — nothing serves there until a publish succeeds.`) +
       (teardown.verified ? "" : " (Unverified: this project's record of its last publish there.)"),
     "static.teardown",
   );

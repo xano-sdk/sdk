@@ -27,6 +27,8 @@ import { describeTransportFailure, fetchOrExplain, TransportError } from "../uti
 import type { EnginePlatform } from "./local-engine-config.js";
 import type { EngineFetch } from "./local-engine-release.js";
 import { LOOPBACK_HOSTS } from "./local-engine-handshake.js";
+import { compareSemver, parseSemver } from "../emit/semver.js";
+import { channelOfVersion, engineChannel, ENGINE_VERSION_BODY, type EngineChannel } from "./local-engine-channel.js";
 
 /**
  * The engine's folder on the release CDN: `index.json` and the versioned archives live under it.
@@ -54,19 +56,33 @@ export const ENGINE_RELEASES_URL_ENV = "XANOSDK_ENGINE_RELEASES_URL";
  * an engine from a custom manager is downloaded fresh on every run and staged
  * apart from `bin/<version>/`, and the deploy neither pins it nor offers
  * updates. The default address spelled out (with or without a trailing slash)
- * is still the default.
+ * is still the default, and so are the dev and stage channels' own folders
+ * ({@link channelReleasesUrl}): Xano publishes every one of them, and a version
+ * names the same bytes in each.
  */
 export function usesCustomReleaseManager(env: NodeJS.ProcessEnv = process.env): boolean {
   const raw = readEnvVar(ENGINE_RELEASES_URL_ENV, env);
   if (raw === undefined) return false;
-  return raw.replace(/\/+$/, "") !== DEFAULT_ENGINE_RELEASES_URL;
+  const base = raw.replace(/\/+$/, "");
+  return ![DEFAULT_ENGINE_RELEASES_URL, channelReleasesUrl("dev"), channelReleasesUrl("stage")].includes(base);
+}
+
+/**
+ * A channel's folder on the release CDN: the default one for `stable`, and
+ * `releases/engine-dev` or `releases/engine-stage` beside it for a channel's prereleases.
+ */
+export function channelReleasesUrl(channel: EngineChannel): string {
+  return channel === "stable" ? DEFAULT_ENGINE_RELEASES_URL : `${DEFAULT_ENGINE_RELEASES_URL}-${channel}`;
 }
 
 /** Bound every lookup so a stalled index cannot hang a deploy. Same budget as the catalogue. */
 const RELEASES_TIMEOUT_MS = 30_000;
 
-/** The only version shape the release index uses — exactly, with the leading `v`. */
-const VERSION_PATTERN = /^v?\d+\.\d+\.\d+$/;
+/**
+ * The version shapes a release index uses: `v0.2.21`, or a dev or stage
+ * prerelease `v0.2.22-dev.1` from that channel's own index. The `v` is optional here.
+ */
+const VERSION_PATTERN = new RegExp(`^v?${ENGINE_VERSION_BODY}$`);
 
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
@@ -83,7 +99,10 @@ export interface EngineReleaseAsset {
 }
 
 export interface ResolveEngineReleaseOptions {
-  /** A `vMAJOR.MINOR.PATCH` version (the `v` is optional), or `latest`. Absent means `latest`. */
+  /**
+   * A `vMAJOR.MINOR.PATCH` version, or a `-dev.N`/`-stage.N` prerelease of one (the `v` is
+   * optional), or `latest`. Absent means `latest`.
+   */
   version?: string | undefined;
   platform: EnginePlatform;
   env?: NodeJS.ProcessEnv;
@@ -150,6 +169,12 @@ function releasesBase(env: NodeJS.ProcessEnv): ReleasesBase {
   const base = `${url.origin}${url.pathname}`.replace(/\/+$/, "");
   // The base is public and may be named, but never with userinfo or a query.
   return { base, display: base, fromEnv: set !== undefined };
+}
+
+/** A dev or stage channel's own index, which no environment variable set. */
+function channelBase(channel: Exclude<EngineChannel, "stable">): ReleasesBase {
+  const base = channelReleasesUrl(channel);
+  return { base, display: base, fromEnv: false };
 }
 
 /**
@@ -280,13 +305,15 @@ async function readIndex(where: ReleasesBase, fetch: EngineFetch): Promise<unkno
   return releases as unknown[];
 }
 
-/** Orders `vMAJOR.MINOR.PATCH` versions ascending; an unreadable one sorts below every other. */
+/**
+ * Orders versions ascending by semver precedence, so `v0.2.22-dev.1` sorts above
+ * `v0.2.21` and below `v0.2.22`; an unreadable one sorts below every other.
+ */
 function compareVersions(a: string | undefined, b: string | undefined): number {
-  if (a === undefined || b === undefined) return a === b ? 0 : a === undefined ? -1 : 1;
-  const pa = a.slice(1).split(".").map(Number);
-  const pb = b.slice(1).split(".").map(Number);
-  for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i]! - pb[i]!;
-  return 0;
+  const pa = a === undefined ? null : parseSemver(a);
+  const pb = b === undefined ? null : parseSemver(b);
+  if (pa === null || pb === null) return pa === pb ? 0 : pa === null ? -1 : 1;
+  return compareSemver(pa, pb);
 }
 
 /** The `version` of an index entry, normalized, or undefined when it has none worth reading. */
@@ -300,9 +327,21 @@ function entryVersion(entry: unknown): string | undefined {
  * The release to run on `platform` — an explicit version, or the newest
  * published release that has an archive for it — or a refusal naming why not.
  *
- * Both read the one index. `latest` walks it rather than reading `latest.json`:
- * the newest release can lack a platform, and a first deploy on that platform
- * should get the newest release that serves it rather than a refusal.
+ * `latest` walks the index rather than reading `latest.json`: the newest
+ * release can lack a platform, and a first deploy on that platform should get
+ * the newest release that serves it rather than a refusal.
+ *
+ * Which index, with {@link ENGINE_RELEASES_URL_ENV} unset (DEV-10470):
+ *
+ *   - an explicit dev or stage prerelease is read from that channel's index, whatever
+ *     channel this SDK follows, so a project pinned to one resolves it everywhere;
+ *   - an explicit release, and `latest` on the stable channel, from the stable index;
+ *   - `latest` on the dev or stage channel ({@link engineChannel}) is the newest of that
+ *     channel's index and the stable one, so a stable release newer than every
+ *     prerelease still wins. A channel index that is missing or unreadable counts as
+ *     empty: the channel falls back to stable rather than refusing.
+ *
+ * With the variable set, its one index answers everything, as before.
  *
  * Every refusal happens before anything downloads.
  */
@@ -311,13 +350,27 @@ export async function resolveEngineRelease(opts: ResolveEngineReleaseOptions): P
   const { platform } = opts;
   const wanted =
     opts.version === undefined || opts.version === "latest" ? undefined : normalizeEngineVersion(opts.version);
-  const where = releasesBase(env);
-  const { display } = where;
-  const fetch: EngineFetch =
+  const stable = releasesBase(env);
+  const fetchFor = (where: ReleasesBase): EngineFetch =>
     opts.fetch ??
-    ((url, init) => fetchOrExplain(url, init, "resolve the engine release", RELEASES_TIMEOUT_MS, display));
+    ((url, init) => fetchOrExplain(url, init, "resolve the engine release", RELEASES_TIMEOUT_MS, where.display));
+  const read = (where: ReleasesBase) => readIndex(where, fetchFor(where));
 
-  const releases = await readIndex(where, fetch);
+  let releases: unknown[];
+  if (stable.fromEnv) {
+    releases = await read(stable);
+  } else if (wanted !== undefined) {
+    const channel = channelOfVersion(wanted);
+    releases = await read(channel === "stable" ? stable : channelBase(channel));
+  } else {
+    const channel = engineChannel(env);
+    if (channel === "stable") {
+      releases = await read(stable);
+    } else {
+      const [own, ofChannel] = await Promise.all([read(stable), read(channelBase(channel)).catch(() => [])]);
+      releases = [...ofChannel, ...own];
+    }
+  }
 
   if (wanted !== undefined) {
     const entry = releases.find((r) => entryVersion(r) === wanted);
