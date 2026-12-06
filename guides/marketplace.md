@@ -137,11 +137,16 @@ entirely, and `install` refuses it.
 
 ### Pointing the reads somewhere else
 
-`XANOSDK_MARKETPLACE_URL` repoints all three read verbs. The catalogue host is otherwise
-hardcoded in a published package, so a move would break every installed copy of the CLI at
-once and only a release would fix it. A base with a path works too, so an ephemeral or a
-tenant (`https://<instance>/tenant/<name>`) can stand in for it. See
-[Environment & identity](environment.md).
+The reads come from one static file on Xano's CDN,
+`https://cdn.xano.com/releases/marketplace/index.json`, published from the Xano Release Manager on
+every catalogue change. `XANOSDK_MARKETPLACE_URL` repoints all three read verbs:
+
+- A URL ending in `.json` is another catalogue file, read the same way.
+- Any other URL is a Xano workspace that serves the catalogue routes, such as an ephemeral of the
+  Release Manager for testing a listing before it is published. A base with a path works too, so a
+  tenant (`https://<instance>/tenant/<name>`) can stand in for it.
+
+See [Environment & identity](environment.md).
 
 ## Installing
 
@@ -214,6 +219,14 @@ Every module published today peers on `@xano/sdk` with a range that names no pre
 and npm excludes prereleases from those. An install that npm refuses over a peer range is
 retried once with `--legacy-peer-deps`, and the retry is reported out loud even when it
 succeeds: that is a tree npm deliberately declined, in a project you have been running.
+
+On a dev or stage SDK (`1.0.35-dev.8`), every module is outside its peer range, so the SDK
+also writes `legacy-peer-deps=true` to the project's `.npmrc`, under a comment that says it
+added the line. A plain `npm install` or `npm ci` (a teammate, CI) then works too. It does
+this when `marketplace install`, `init --marketplace` or `upgrade` finds an npm project with a
+`@xano-sdk/*` module on a prerelease SDK, and says so. Once `upgrade` puts the project back on a
+release, the line goes, and so does `.npmrc` if nothing else is in it. A `legacy-peer-deps` you
+set yourself is never touched.
 
 That retry is why the SDK asks the question again itself, after npm. It reads the module's
 declared range against the running version with a comparison that knows the difference — a

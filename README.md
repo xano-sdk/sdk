@@ -472,6 +472,6 @@ AI builds software. Xano makes it trustworthy.
 Xano SDK is the official TypeScript SDK for [Xano](https://xano.com):
 [docs](https://docs.xano.com) · [community](https://community.xano.com). The SDK is MIT
 licensed. The Xano Engine it downloads is free to run but not open source; it is covered by
-the Xano Engine License.
+the [Xano Studio & Xano Engine License](https://docs.xano.com/legal/studio-and-engine-license).
 
 </div>

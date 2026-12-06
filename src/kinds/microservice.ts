@@ -10,6 +10,14 @@
  *    helm microservice carries no deployment blocks, and a builtin one carries
  *    no chart; the engine serializes them as mutually exclusive groups.
  *
+ * **Needs microservice support on the target instance.** Check before
+ * writing one: `xanosdk whoami --json` reports `capabilities.microservices`
+ * (`true`, `false`, or `null` when the instance does not say). On `false` a
+ * hosted deploy still lands the definition, warns, and it never starts until
+ * the instance gets microservice support; `exclude: ["microservice"]` in the
+ * project leaves them out. The statement `s.microservice.request` runs on any
+ * instance.
+ *
  * **EARLY, AND EXPECTED TO CHANGE.** This models a young platform surface, and
  * every `export()` of a workspace declaring a microservice says so — the docs
  * are read before writing, which is not where an author is when it matters.

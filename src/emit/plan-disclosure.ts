@@ -56,6 +56,8 @@ import { CliError } from "./errors.js";
 import { suggest } from "../util/suggest.js";
 import { ReleaseHttpError } from "../deploy/release.js";
 import { TenantHttpError } from "../deploy/tenant.js";
+import { readInstanceCapabilities } from "../deploy/instance-capabilities.js";
+import type { BearerTarget } from "../auth/token.js";
 
 /** How a landing treats the tables already there (see the module comment). */
 export type LandingMode = "merge" | "replace" | "rebuild";
@@ -246,6 +248,116 @@ export async function assertStorageModesKept(
       `the workspace's \`use_xdo\`. To switch one anyway, declare the switched table as a new table, copy the rows ` +
       `across, then remove the old one${ctx.remedy === undefined ? "." : `, or ${ctx.remedy}`}`,
     held,
+  );
+}
+
+/** The names of the microservices a bundle defines, or `undefined` when it defines none. */
+function definedMicroservices(bundle: unknown): string[] | undefined {
+  const defs = (bundle as { payload?: { microservice?: unknown } } | null | undefined)?.payload?.microservice;
+  if (!Array.isArray(defs) || defs.length === 0) return undefined;
+  return defs.map((d, i) => {
+    const name = (d as { name?: unknown } | null)?.name;
+    return typeof name === "string" && name !== "" ? name : `#${i + 1}`;
+  });
+}
+
+const quotedList = (names: readonly string[]): string => names.map((n) => `"${n}"`).join(", ");
+
+/**
+ * Check a landing that carries microservice definitions against the target
+ * instance's microservice support, before anything is sent. The instance
+ * stores the definitions either way and never starts them until it has
+ * support, so an explicit "unsupported" warns and lets the landing go ahead:
+ * they start on a later deploy once support is enabled. Only a caller that
+ * asked for them running (`requireRunning`, `deploy --require-microservices`)
+ * refuses on it, since that ask cannot be met.
+ *
+ * Only a bundle that DEFINES a microservice is checked: one that only calls
+ * `s.microservice.request` makes no read at all, so its requests are exactly
+ * what they were. Disabled and `manual` definitions count too: the instance
+ * cannot run them either, and the project's `exclude` setting is how a project
+ * leaves them out on purpose.
+ *
+ * An instance that does not say, or a read that fails, warns and lets the
+ * landing go ahead. `bundle` is `undefined` when the caller could not read what
+ * it is about to land (a release archive that did not download): that is said
+ * the same way, without a read, since there is nothing to check against.
+ *
+ * The read goes to `auth.instance`, the instance that owns the target (an
+ * ephemeral or a tenant included), with the CLI credential.
+ *
+ * Returns the instance's answer (`null` when it did not say), or `undefined`
+ * when nothing was read: the bundle defines none, or could not be read.
+ */
+export async function checkMicroserviceSupport(
+  bundle: unknown,
+  auth: BearerTarget,
+  ctx: {
+    subject: string;
+    /**
+     * This run compiled the project entry, so the project's `exclude` setting
+     * shapes what lands. A release or a prebuilt bundle is already built: the
+     * way out there is a new release from a project that excludes them.
+     */
+    compiled?: boolean;
+    /** The caller asked for the microservices running, so an instance that cannot run them refuses. */
+    requireRunning?: boolean;
+    fetchFn?: typeof fetch;
+  },
+): Promise<boolean | null | undefined> {
+  const names = bundle === undefined ? undefined : definedMicroservices(bundle);
+  if (names === undefined) {
+    if (bundle === undefined) unreadableLanding(ctx.subject);
+    return undefined;
+  }
+  const { microservices } = await readInstanceCapabilities(auth, ctx.fetchFn === undefined ? {} : { fetchFn: ctx.fetchFn });
+  if (microservices === true) return true;
+  const which = `${names.length === 1 ? "microservice" : "microservices"} ${quotedList(names)}`;
+  const check = "Check the instance: `xanosdk whoami --json` reports `capabilities.microservices`.";
+  if (microservices === null) {
+    warn(
+      `Microservice support on the target instance could not be confirmed; deploying anyway. ` +
+        `If the instance does not have it, ${which} will land but may not start.`,
+      "deploy.microservice-support-unknown",
+      [check],
+    );
+    return null;
+  }
+  const remedy = [
+    ctx.compiled === true
+      ? `To deploy without them, add \`"exclude": ["microservice"]\` under \`"xanosdk"."@xano/sdk"\` in package.json, ` +
+        `or set \`XANOSDK_EXCLUDE=microservice\`.`
+      : `This lands an already-built release or bundle, so the project's settings do not change it. To land without them, ` +
+        `add \`"exclude": ["microservice"]\` under \`"xanosdk"."@xano/sdk"\` in the project's package.json ` +
+        `(or set \`XANOSDK_EXCLUDE=microservice\`), build a new release with \`xanosdk release create\`, and land that.`,
+    check,
+    "If microservice support was enabled on the instance recently, sign in again (`xanosdk login`).",
+  ];
+  if (ctx.requireRunning === true) {
+    throw new CliError(
+      "SDK_IMPORT_REFUSED",
+      `${ctx.subject.charAt(0).toUpperCase() + ctx.subject.slice(1)} defines ${which}, and \`--require-microservices\` asks for ` +
+        `${names.length === 1 ? "it" : "them"} running, but the target instance does not have microservice support, so it cannot ` +
+        `run ${names.length === 1 ? "it" : "them"}. Nothing was deployed.\n` +
+        remedy.map((l) => `  ${l}`).join("\n"),
+      { exitCode: 2, details: { refused: "microservice-support", landed: false, microservices: names } },
+    );
+  }
+  warn(
+    `The target instance does not have microservice support, so ${which} will land but not start ` +
+      `until a deploy after support is enabled.`,
+    "deploy.microservice-unsupported",
+    remedy,
+  );
+  return false;
+}
+
+/** What {@link checkMicroserviceSupport} says when it could not read what is about to land. */
+function unreadableLanding(subject: string): void {
+  warn(
+    `Could not read what ${subject} lands, so whether it carries microservices this instance cannot run was not checked; ` +
+      `deploying anyway.`,
+    "deploy.microservice-support-unknown",
   );
 }
 

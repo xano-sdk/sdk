@@ -1,7 +1,9 @@
 /**
  * Node-only static-host deploy: archive a local directory and POST it to the
  * static-host build endpoint, which ingests the build AND deploys it to the `dev`
- * environment in one call.
+ * environment in one call. (A folder with a `package.json` at its root is an
+ * app's source to the hosted platform: it builds it first, and the build goes
+ * live only once built. See {@link StaticHostResult.building}.)
  *
  * TARGET — whichever environment the caller passes, addressed by base URL and
  * workspace id. `deploy` sends the ephemeral it just imported into, so backend
@@ -14,7 +16,9 @@
  *   `POST /api:meta/workspace/{id}/static_host/default/build`  (multipart) -> URLs
  *
  * Unlike the `mvp-admin` build route, the meta route auto-deploys to `dev` and
- * returns the live URL (`default_url`/`custom_url`). Matches the reference
+ * returns the live URL (`default_url`/`custom_url`): at once for built files,
+ * and once built for a source build, which is answered `pending` with the
+ * site's address (none on a new site). Matches the reference
  * `xano static_host build push` CLI.
  *
  * Archive format: a gzipped USTAR tarball, built dependency-free (the SDK stays
@@ -492,7 +496,53 @@ export interface StaticHostResult {
   sourceBytes?: number;
   /** With {@link StaticHostRequest.createHost}: the site did not exist, and this publish created it. */
   createdHost?: true;
+  /**
+   * The host took the upload as an app's SOURCE (a `package.json` at its root)
+   * and is still building it: it runs the app's build and puts that output
+   * live once the build succeeds. {@link url} is then
+   * the site's address, where this build goes live, and is absent on a site
+   * that has never served one. {@link canonical} names this build, which no
+   * visitor sees until it is live.
+   */
+  building?: true;
   raw: string;
+}
+
+/**
+ * The statuses a build has between its upload and its end (`ok` or `error`):
+ * a source build answers its upload `pending`, then its Job moves it through
+ * `building` and `publishing`.
+ */
+const BUILD_IN_PROGRESS = new Set(["pending", "building", "publishing"]);
+
+/** The scripts a hosted platform's source build runs, the first one declared (its build Job reads them in this order). */
+const HOST_BUILD_SCRIPTS = ["build:prod", "build:production", "build"] as const;
+
+/**
+ * Whether `dir`'s root `package.json` declares a script a hosted platform's
+ * source build runs ({@link HOST_BUILD_SCRIPTS}). Without one that build runs
+ * nothing: depending on the platform it fails, or the folder is served as
+ * uploaded (DEV-10515). Read as the platform reads it: any value but
+ * `null`/`false` counts, and a `package.json` that is not JSON declares none.
+ * `undefined` when there is no `package.json` to read.
+ */
+export function declaresHostBuild(dir: string): boolean | undefined {
+  let text: string;
+  try {
+    text = readFileSync(join(dir, "package.json"), "utf8");
+  } catch {
+    return undefined;
+  }
+  let scripts: unknown;
+  try {
+    // A byte-order mark (a package.json saved on Windows) is read past, as jq reads it.
+    scripts = (JSON.parse(text.replace(/^\uFEFF/, "")) as { scripts?: unknown } | null)?.scripts;
+  } catch {
+    return false;
+  }
+  if (scripts === null || typeof scripts !== "object") return false;
+  const declared = scripts as Record<string, unknown>;
+  return HOST_BUILD_SCRIPTS.some((name) => declared[name] !== undefined && declared[name] !== null && declared[name] !== false);
 }
 
 /**
@@ -592,6 +642,8 @@ function maskNonMarkup(html: string): string {
  * Archive `dir` and POST it to the meta static-host build endpoint for the given
  * (parent) workspace. The route auto-creates the `default` host and auto-deploys
  * to `dev`, returning the live URL — a single call, no lookup or publish step.
+ * A source build is still building when this returns (`building`), and its
+ * URL is the site's address, where it goes live once built.
  */
 export async function deployStaticHost(req: StaticHostRequest): Promise<StaticHostResult> {
   const serverRendered = req.serverRendered === true;
@@ -734,14 +786,19 @@ export async function deployStaticHost(req: StaticHostRequest): Promise<StaticHo
   // A write, so the refusal says what an unreadable answer means for it.
   const answer = parseJsonAnswer(text, "Static-host build", url, { aftermath: SENT_AFTERMATH });
   const parsed = (answer !== null && typeof answer === "object" && !Array.isArray(answer) ? answer : {}) as Record<string, unknown>;
-  // A build answer carries the URL it serves at. JSON without one is not the
-  // build route answering, and a success reported off it had no address and no
-  // evidence anything was published.
+  // A build answer carries the URL it serves at, or says the build is not live
+  // yet: a source build (a root package.json) is answered `pending` with its
+  // canonical, and with no URL on a site that has never served a build (the
+  // host puts it live only once it is built, DEV-10515). JSON with neither is
+  // not the build route answering, and a success reported off it had no
+  // address and no evidence anything was published.
   const live = pickUrl(parsed);
-  if (live === undefined) throw unexpectedAnswerError("Static-host build", text, url, { aftermath: SENT_AFTERMATH });
+  const canonical = pickCanonical(parsed);
+  const building = typeof parsed.status === "string" && BUILD_IN_PROGRESS.has(parsed.status) && canonical !== undefined;
+  if (live === undefined && !building) throw unexpectedAnswerError("Static-host build", text, url, { aftermath: SENT_AFTERMATH });
   return {
     url: live,
-    canonical: pickCanonical(parsed),
+    canonical,
     envInjected: envDocuments > 0,
     envDocuments,
     envSkipped,
@@ -759,6 +816,7 @@ export async function deployStaticHost(req: StaticHostRequest): Promise<StaticHo
     ...(links.length > 0 ? { skippedLinks: links } : {}),
     ...(sourceBytes === undefined ? {} : { sourceBytes }),
     ...(created ? { createdHost: true as const } : {}),
+    ...(building ? { building: true as const } : {}),
     raw: text,
   };
 }
