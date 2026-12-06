@@ -332,6 +332,15 @@ stack with `s.microservice.request`. Two mutually exclusive shapes chosen by `ki
 declares containers (image/ports/resources/env/command/args) plus optional `ingresses`, and
 `helm` points at a chart and its `values`; passing both throws.
 
+Microservices need microservice support on the instance that runs them. Check before
+writing one: `npx @xano/sdk whoami --json` reports `capabilities.microservices` as `true`,
+`false`, or `null` when the instance doesn't say. On an instance without it, the definition
+still deploys but never starts, and starts on a deploy after support is enabled. Every
+hosted deploy and promote warns (`deploy.microservice-unsupported`) and skips the readiness
+wait below; `--require-microservices` refuses before anything lands instead. To leave them
+out of a project, add `"exclude": ["microservice"]` under `"xanosdk"."@xano/sdk"` in
+`package.json`. `s.microservice.request` itself runs on any instance.
+
 ```ts
 export const echo = microservice({
   name: "echo",

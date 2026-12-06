@@ -463,7 +463,7 @@ export interface ParsedArgs {
    * a source that could not be packed (said as `static.source-skipped`).
    */
   staticAppSource?: AppSourcePack | undefined;
-  /** `--origin <origin>`: Xano control-plane OAuth host. Default: $XANO_ORIGIN, then https://app.xano.com. */
+  /** `--origin <origin>`: Xano control-plane OAuth host. Default: $XANO_ORIGIN, then the build's own (app.xano.com for a release, app.dev/app.stage.xano.com for a dev or stage build). */
   authHost: string | undefined;
   /** `--config <path>`: explicit credential file. Default: $XANO_CONFIG, then ./.xano/auth.json. */
   authFile: string | undefined;
@@ -7459,13 +7459,15 @@ function reportWorkspaceEnv(r: {
  *
  * The editor greys these statements out on an instance that cannot run them;
  * the SDK authors against the whole catalog and finds out at request time. This
- * cannot check the TARGET — no CLI token exposes an instance's flag set — so it
- * states what the bundle NEEDS and leaves the comparison to a human. That is
- * worth doing because the failure it heads off is invisible until production: a
- * `promote` onto a plan that differs from the ephemeral it was built on.
+ * report is informational: it states what the bundle NEEDS and leaves the
+ * comparison to a human. That is worth doing because the failure it heads off
+ * is invisible until production: a `promote` onto a plan that differs from the
+ * ephemeral it was built on. Microservice support is the exception on hosted
+ * targets: the deploy checks it against the target instance, separately from
+ * this report.
  *
- * Informational: on the ephemeral most people deploy to, every line here is
- * already satisfied. The exception is a deploy to the local Xano Engine and a
+ * On the ephemeral most people deploy to, every line here is already
+ * satisfied. The exception is a deploy to the local Xano Engine and a
  * capability it is known to lack, which is a warning (never a `--strict`
  * failure: the bundle is fine, the target cannot run that statement). It goes
  * to STDERR because stdout may be a piped bundle.

@@ -96,6 +96,15 @@ export const ENGINE_TELEMETRY_ENV: readonly string[] = [
 ];
 
 /**
+ * The engine's license acceptance, passed through as the user (or a tool that
+ * runs the deploy, such as Xano Studio, once its own terms screen is accepted)
+ * set it. The engine asks for the Xano Studio & Xano Engine License Agreement
+ * on a terminal, and an engine this tool starts has none, so without this
+ * variable (`yes`, or a license version) it refuses to start. Not a credential.
+ */
+export const ENGINE_LICENSE_ENV: readonly string[] = ["XANO_ENGINE_ACCEPT_LICENSE"];
+
+/**
  * The `XANO_TELEMETRY` values that leave an `--ephemeral` engine unable to
  * report, compared trimmed and lowercased as the engine compares them.
  *
@@ -191,6 +200,7 @@ export const ENGINE_ENV_ALLOWLIST: readonly string[] = [
   "TMP",
   "USERNAME",
   ...ENGINE_TELEMETRY_ENV,
+  ...ENGINE_LICENSE_ENV,
 ];
 
 /** The child a spawn seam hands back — the part of it this module touches. */
