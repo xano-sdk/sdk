@@ -28,16 +28,12 @@ import { parseJsonAnswer, serverMessage, statusLabel } from "../util/http.js";
 import { asRecord, asString, asStringArray } from "../util/project.js";
 
 /**
- * Where the catalogue lives: the Xano Release Manager's live workspace, which
- * serves it as seed data from `xano/marketplace.ts` in that project. Public,
- * and a permanent workspace rather than a throwaway or expiring environment.
- *
- * It is still one hardcoded host in a published package: if it ever moves, every
- * installed copy of this CLI loses all three read verbs at once, and only a
- * release fixes it. `XANOSDK_MARKETPLACE_URL` is the reason that is survivable —
- * it repoints the reads without an upgrade.
+ * Where the catalogue lives: a static file on Xano's CDN, published from the
+ * Release Manager's `xano/marketplace.ts` on every change (DEV-10467). It holds
+ * exactly what the catalogue's `plugins` route answers, so one read serves all
+ * three verbs, and no Xano instance sits on the path.
  */
-const DEFAULT_BASE_URL = "https://xo2z-4vn5-mdxv.dev.xano.io";
+const DEFAULT_CATALOGUE_URL = "https://cdn.xano.com/releases/marketplace/index.json";
 
 /**
  * Bound every read so a stalled catalogue cannot hang the CLI. Matches
@@ -46,12 +42,22 @@ const DEFAULT_BASE_URL = "https://xo2z-4vn5-mdxv.dev.xano.io";
 const CATALOGUE_TIMEOUT_MS = 30_000;
 
 /**
- * The base URL, overridable so the suite never reaches the network and a host
- * change is a one-line escape hatch rather than a release. Follows
+ * Where the reads go. `XANOSDK_MARKETPLACE_URL` overrides the shipped file, so
+ * the suite never reaches the network and a move is not a release. Follows
  * `XANOSDK_UPDATE_REGISTRY` in update-check.ts, which exists for both reasons.
+ *
+ * - A URL whose path ends in `.json` is a catalogue file: one read of it answers
+ *   all three verbs, as the shipped default does.
+ * - Anything else is the base URL of a catalogue served by a Xano workspace (the
+ *   Release Manager's `/api:marketplace/plugins` and `plugins-details` routes),
+ *   for testing a listing before it is published.
  */
-function baseUrl(): string {
-  return readEnvVar("XANOSDK_MARKETPLACE_URL") ?? DEFAULT_BASE_URL;
+type CatalogueSource = { readonly file: string } | { readonly base: string };
+
+function catalogueSource(): CatalogueSource {
+  const override = readEnvVar("XANOSDK_MARKETPLACE_URL")?.trim();
+  if (override === undefined) return { file: DEFAULT_CATALOGUE_URL };
+  return /\.json$/i.test(override.replace(/[?#].*$/, "")) ? { file: override } : { base: override };
 }
 
 /**
@@ -199,16 +205,16 @@ export function isCatalogueOutage(err: unknown): boolean {
 }
 
 /**
- * GET `path`, with the timeout, the status handling, and the parse guard all in one place.
+ * GET one catalogue URL, with the timeout, the status handling, and the parse guard all in one place.
  *
- * `path` is APPENDED to the base rather than resolved against it: `new URL("/api:…", base)`
- * would drop a base's own path, and an ephemeral or tenant host is only
- * reachable under one (`https://<instance>/tenant/<name>`).
+ * On a workspace source `path` is APPENDED to the base rather than resolved against it:
+ * `new URL("/api:…", base)` would drop a base's own path, and an ephemeral or tenant host is only
+ * reachable under one (`https://<instance>/tenant/<name>`). On a file source the file is the URL.
  */
-async function read(path: string, params?: Record<string, string>): Promise<unknown> {
+async function read(source: CatalogueSource, path: string, params?: Record<string, string>): Promise<unknown> {
   let url: URL;
   try {
-    url = new URL(baseUrl().replace(/\/+$/, "") + path);
+    url = new URL("file" in source ? source.file : source.base.replace(/\/+$/, "") + path);
   } catch {
     // Only reachable through a malformed override. Naming it beats a bare
     // `TypeError: Invalid URL`, which reads as a bug in the CLI.
@@ -287,10 +293,14 @@ function expectArray(value: unknown, path: string): Record<string, unknown>[] {
  * not something to offer someone as installable.
  */
 export async function fetchCatalogue(): Promise<CatalogueModule[]> {
+  return (await readListed(catalogueSource())).map(projectModule);
+}
+
+/** Every listed record, unprojected: the one read behind list, search and a file source's details. */
+async function readListed(source: CatalogueSource): Promise<Record<string, unknown>[]> {
   const path = "/api:marketplace/plugins";
-  return expectArray(await read(path), path)
-    .filter((raw) => raw.listed !== false)
-    .map(projectModule);
+  const label = "file" in source ? new URL(source.file).pathname : path;
+  return expectArray(await read(source, path), label).filter((raw) => raw.listed !== false);
 }
 
 /**
@@ -316,11 +326,23 @@ export async function searchCatalogue(query: string): Promise<CatalogueModule[]>
 
 /** One module by npm package name or slug. Throws {@link ModuleNotFoundError} when there is no such module. */
 export async function fetchModule(pkg: string): Promise<CatalogueModule> {
+  const source = catalogueSource();
+  if ("file" in source) {
+    // The route this replaces matched the npm name or the slug, after trimming and lowercasing
+    // the argument; the file holds what that route would find, so the same match finds it here.
+    const wanted = pkg.trim().toLowerCase();
+    const raw = (await readListed(source)).find(
+      (row) => asString(row.npm_package)?.toLowerCase() === wanted || asString(row.slug)?.toLowerCase() === wanted,
+    );
+    if (raw === undefined) throw new ModuleNotFoundError("No module is published under that name.");
+    return projectModule(raw);
+  }
+
   const path = "/api:marketplace/plugins-details";
 
   let body: unknown;
   try {
-    body = await read(path, { package: pkg });
+    body = await read(source, path, { package: pkg });
   } catch (err) {
     // A 404 means "no such module" HERE, and only here. The interpretation is
     // the caller's because the same status on a list route means the route is
