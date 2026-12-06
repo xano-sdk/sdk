@@ -45,10 +45,11 @@ import { getAccessToken, NotSignedInError, StoredCredentialError, type ResolvedA
 import { isExpired } from "../deploy/ephemeral.js";
 import { environmentKey, getEnvironment, readEphemeralState, unreadableEphemeralState } from "../deploy/ephemeral-state.js";
 import { fetchOrExplain, httpFailure, parseJsonAnswer } from "../util/http.js";
-import { rejectedFixCommand, rejectedRemedy, signedInValue, profileValue, workspaceValue } from "./whoami-command.js";
+import { capabilityRows, rejectedFixCommand, rejectedRemedy, signedInValue, profileValue, workspaceValue } from "./whoami-command.js";
 import { isProjectDir, projectDirFrom } from "./xanosdk-project.js";
 import { isMachineOutput, writeJson } from "./output.js";
 import { CliError, isUsageError } from "./errors.js";
+import { projectInstanceCapabilities, type InstanceCapabilities } from "../deploy/instance-capabilities.js";
 import { reachableInline, reachableWorkspaces } from "./workspace-binding.js";
 import { formatFields, formatExpiration, printHuman, stdoutStyle } from "./ui.js";
 import { selectionDocument, type ProfileSelection } from "../auth/profile-select.js";
@@ -115,6 +116,8 @@ export interface Status {
    * which have no profile map behind them.
    */
   profile: ProfileSelection | null;
+  /** What the instance can do, from the `auth/me` answer. Null when not signed in. */
+  capabilities: InstanceCapabilities | null;
   user: { id: number | undefined; name: string | undefined; email: string | undefined } | null;
   workspace: {
     id: number;
@@ -459,6 +462,7 @@ export async function readStatus(
         credentialFailure: err.message,
         instance: null,
         profile: missing,
+        capabilities: null,
         user: null,
         workspace: null,
         environment: null,
@@ -482,6 +486,7 @@ export async function readStatus(
         credentialFailure: err instanceof Error ? err.message : String(err),
         instance: stored?.instance ?? null,
         profile: stored?.profile ?? null,
+        capabilities: null,
         user: null,
         workspace: null,
         environment: null,
@@ -503,6 +508,7 @@ export async function readStatus(
       credentialFailure: null,
       instance: null,
       profile: null,
+      capabilities: null,
       user: null,
       workspace: null,
       environment: null,
@@ -537,6 +543,7 @@ export async function readStatus(
         credentialFailure: null,
         instance: auth.instance,
         profile: auth.profile ?? null,
+        capabilities: null,
         user: null,
         // The pin is known without the instance's help: which workspace the
         // refused credential addresses is half of "which credential".
@@ -557,6 +564,7 @@ export async function readStatus(
     credentialFailure: null,
     instance: auth.instance,
     profile: auth.profile ?? null,
+    capabilities: projectInstanceCapabilities(me),
     user: {
       id: typeof me.id === "number" ? me.id : undefined,
       name: asString(me.name),
@@ -806,6 +814,7 @@ function prettyStatus(status: Status, fileFlag = "", rerun = `xanosdk status${fi
     if (ws.note !== undefined) rows.push(["", s.dim(ws.note)]);
   }
   rows.push(["Profile", profileValue(status.profile, s)]);
+  rows.push(...capabilityRows(status.capabilities));
 
   const env = status.environment;
   if (status.project === null) {

@@ -54,6 +54,7 @@ import { sdkDep } from "./init-templates.js";
 import { refreshAgentFiles } from "./agent-file-refresh.js";
 import { readVersion } from "./cli.js";
 import { installedSdk, projectSdkVersion } from "./project-sdk.js";
+import { syncPrereleasePeerDepsAndSay } from "./prerelease-npmrc.js";
 import { detectPackageManager, type PackageManager } from "./package-manager.js";
 import { prepareInstallSite, refusePlugAndPlay } from "./project-dependency.js";
 import { retryCommand } from "./retry-command.js";
@@ -156,8 +157,10 @@ export async function runUpgradeCommand(args: ParsedArgs): Promise<void> {
       `@xano/sdk ${style.bold(result.current)} is ahead of the latest published version ` +
         `(${result.latest}) — nothing to upgrade.`,
     );
+    // A dev or stage SDK installed by hand: its modules still install with a plain `npm install`.
+    const reconciled = mode === "local" && !args.check && syncPrereleasePeerDepsAndSay(dir, installed) !== null ? [".npmrc"] : [];
     if (isMachineOutput(args)) {
-      writeJson({ status: "ahead", current: result.current, latest: result.latest, installMode: mode });
+      writeJson({ status: "ahead", current: result.current, latest: result.latest, installMode: mode, reconciled });
     }
     return;
   }
@@ -529,6 +532,8 @@ async function reconcileDerived(dir: string, version: string): Promise<string[]>
     warn(`Could not re-render the .env.example template: ${messageOf(err)}`, "upgrade.partial");
   }
   changed.push(...(await regenerateRoutes(dir)));
+  // Back on a release: the `legacy-peer-deps` a dev or stage SDK needed goes.
+  if (syncPrereleasePeerDepsAndSay(dir, version) !== null) changed.push(".npmrc");
   return changed;
 }
 
