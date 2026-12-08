@@ -14,7 +14,7 @@
  */
 import { createInterface } from "node:readline";
 import { CliError, UsageError } from "./errors.js";
-import { style, terminalText } from "./ui.js";
+import { pauseProgress, style, terminalText } from "./ui.js";
 import { landedStep } from "../util/sent-writes.js";
 
 /** 128 + SIGINT(2): Ctrl-C at a prompt ends the run as Ctrl-C anywhere else does. */
@@ -93,6 +93,9 @@ export async function confirm(message: string, opts: ConfirmOptions): Promise<bo
   // Prompts write to STDERR like the rest of the progress UI, so stdout stays a
   // clean data channel even mid-question.
   const rl = createInterface({ input: process.stdin, output: process.stderr });
+  // A spinner still running around this question would erase it a frame later.
+  // Taken last before the `try` that releases it, so nothing can strand it.
+  const resume = pauseProgress();
   try {
     // Race the answer against the interface closing. Ctrl-D (EOF) mid-question
     // never fires `question`'s callback — the process simply ran out of work and
@@ -122,6 +125,7 @@ export async function confirm(message: string, opts: ConfirmOptions): Promise<bo
     return /^y(es)?$/i.test(answer.trim());
   } finally {
     rl.close();
+    resume();
   }
 }
 
@@ -199,6 +203,9 @@ export async function promptLine(message: string, opts: PromptLineOptions): Prom
       }
     };
   }
+  // A spinner still running around this question would erase it a frame later.
+  // Taken last before the `try` that releases it, so nothing can strand it.
+  const resume = pauseProgress();
   try {
     for (let attempt = 0; attempt < MAX_EMPTY_ANSWERS; attempt++) {
       // Race the answer against the interface closing: a stdin that reaches EOF
@@ -227,6 +234,7 @@ export async function promptLine(message: string, opts: PromptLineOptions): Prom
     throw new UsageError(`No value entered. ${opts.noTtyHint}`);
   } finally {
     rl.close();
+    resume();
   }
 }
 

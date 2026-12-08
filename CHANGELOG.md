@@ -8,6 +8,18 @@ summarizes one release and links to its full notes.
 
 ---
 
+## 1.0.35 — The engine asks for its license
+
+_2026-12-08_ · [release notes](https://github.com/xano-sdk/sdk/releases/tag/v1.0.35)
+
+This release covers the Xano Engine's license and two deploy messages. The engine now asks you to accept its license before it serves. A local deploy asks you once in the terminal and remembers your answer, and CI accepts it with one variable. Deploys now tell you when the instance can't run the microservices you're shipping, and when a static site is still building.
+
+- A local engine asks for its license once, in the terminal
+- Deploys warn when the instance can't run your microservices
+- A static site that's still building is reported as building
+
+---
+
 ## 1.0.34 — Tables keep their change history
 
 _2026-11-30_ · [release notes](https://github.com/xano-sdk/sdk/releases/tag/v1.0.34)

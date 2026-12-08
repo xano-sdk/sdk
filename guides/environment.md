@@ -56,6 +56,7 @@ are what you get when the variable is unset.
 | `XANOSDK_ENGINE_OVERRIDE` | An engine to run instead of the project's pinned one, for every `deploy --local` in this shell: a version (`v0.1.8`), an `https://` URL to an engine archive (plain `http://` only from this machine), or an archive path. A value on `--local=` beats it; it never reads or moves the pin. While it is set, `npx @xano/sdk local cache fetch` downloads nothing. |
 | `XANOSDK_ENGINE_TOKEN` | Bearer credential sent with an override URL's download — only to that URL's own origin, never to another host a redirect leads to. |
 | `XANOSDK_ENGINE_HOME` | Moves everything the Xano Engine writes off `~/.xanosdk/local-engine`: the engine cache, the running-engine records, and the engine's own logs and runtime data — see [where the engine keeps its data](deploying.md#where-the-engine-keeps-its-data). |
+| `XANOSDK_ENGINE_CHANNEL` | The engine channel a deploy's `latest` comes from: `stable`, `dev` or `stage`. Unset, it follows the SDK's own version (`@xano/sdk@dev` follows `dev`, a release follows `stable`). `dev` and `stage` take the newest of that channel's prereleases and the stable releases. |
 | `XANOSDK_ENGINE_RELEASES_URL` | A different engine release folder for version lookups, one holding an `index.json` like the default `https://cdn.xano.com/releases/engine`. Its engines are fetched fresh each deploy, the pin is not read or written, and `npx @xano/sdk local update` and `local cache fetch` refuse while it is set. |
 
 The engine itself starts with a minimal environment, not your shell's: the platform basics
@@ -64,7 +65,8 @@ own under `~/.xanosdk/local-engine`, or `XANOSDK_ENGINE_HOME`; on Windows also `
 `SYSTEMDRIVE`, `WINDIR`, `COMSPEC`, `PATHEXT`, `TEMP`, `TMP` and `USERNAME`, with
 `USERPROFILE`, `LOCALAPPDATA` and `APPDATA` of its own) plus the usage-telemetry
 variables, passed through as you set them so the engine sees your choice: `DO_NOT_TRACK`,
-`CI`, `XANO_TELEMETRY`, `XANO_TELEMETRY_URL` and `XANO_TELEMETRY_ANONYMOUS_ID`. An unset one
+`CI`, `XANO_TELEMETRY`, `XANO_TELEMETRY_URL` and `XANO_TELEMETRY_ANONYMOUS_ID`; and
+`XANO_ENGINE_ACCEPT_LICENSE`, which accepts the engine's license (`yes`). An unset one
 stays unset. Nothing else from your shell reaches it, so no credential in your shell does. The
 SDK adds only the location of the engine's Xano AI credential file and its gateway, which it
 builds itself. An
@@ -81,7 +83,7 @@ rows) one time.
 
 | Variable | What it does |
 |---|---|
-| `XANOSDK_MARKETPLACE_URL` | Base URL the `npx @xano/sdk marketplace` reads hit, instead of the published catalogue. Repoints the three read verbs without waiting for a release. A path is kept, so `https://<instance>/tenant/<name>` works. |
+| `XANOSDK_MARKETPLACE_URL` | Where the `npx @xano/sdk marketplace` reads go, instead of the published catalogue file (`https://cdn.xano.com/releases/marketplace/index.json`). A URL ending in `.json` is read as a catalogue file; any other URL is a Xano workspace serving the catalogue routes, and a path is kept, so `https://<instance>/tenant/<name>` works. |
 | `XANOSDK_AI_CATALOG_URL` | Host `npx @xano/sdk ai models` reads the Xano AI model catalog from, instead of the server you signed in at (or the default one). A base path is kept. |
 | `XANOSDK_EXCLUDE` | Kinds to leave out of every pull, generate, diff and release, comma-separated (`microservice`) — the same as `--exclude`, without recording it in `package.json`. A name this SDK cannot exclude is ignored with a note. |
 | `XANO_PUBLISHED_FROM` | Who a published frontend build's description names (`Published from Xano Studio · commit a119141`), instead of `the CLI`. |
