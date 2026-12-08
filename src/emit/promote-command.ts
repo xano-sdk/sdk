@@ -127,6 +127,7 @@ import {
   CONSTRAINT_PHRASE,
   constraintStop,
   constraintWhere,
+  checkMicroserviceSupport,
   assertStorageModesKept,
   discloseTableEffects,
   namedConstraint,
@@ -1164,6 +1165,10 @@ export async function runPromoteCommand(args: ParsedArgs): Promise<void> {
         // the workspace already gives to something else is a landing that
         // cannot be what the release says, whatever its tables do.
         await assertIdentitiesFree(archive, loadLive);
+        // Microservices the instance cannot run: they land and never start, so
+        // this warns before the confirmation. An archive that could not be read
+        // is said, not skipped.
+        await checkMicroserviceSupport(await loadArchive().catch(() => undefined), auth, { subject: `release "${release.name}"` });
 
         // Tables carry no branch: the landing applies the release's table
         // definitions to the one set every branch — live included — serves

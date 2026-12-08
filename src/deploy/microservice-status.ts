@@ -14,8 +14,8 @@
  *
  * The read is `GET {base}/api:meta/workspace/{id}/microservice` — the same
  * `{base}/api:meta/workspace/{id}/…` pair the import itself uses, so one call
- * shape serves every scope: an ephemeral (its own base URL, workspace `1`), the
- * and a real workspace (the instance origin and the token's
+ * shape serves every scope: an ephemeral (its own base URL, workspace `1`), and
+ * a real workspace (the instance origin and the token's
  * workspace id). It is also a plain READ: it reports the status stored on each
  * row and has no side effect on it.
  *

@@ -44,6 +44,7 @@ import {
   verifiedEngineExecutable,
 } from "./local-engine-cache.js";
 import { readPin } from "./local-engine-pin.js";
+import { acceptEngineLicense } from "./local-engine-license.js";
 import { engineCacheDir, engineRunDirsEnv, engineRunHome, localEngineHome } from "./local-engine-config.js";
 import {
   assertLoopbackUrl,
@@ -94,6 +95,15 @@ export const ENGINE_TELEMETRY_ENV: readonly string[] = [
   "XANO_TELEMETRY_URL",
   "XANO_TELEMETRY_ANONYMOUS_ID",
 ];
+
+/**
+ * The engine's license acceptance, passed through as the user (or a tool that
+ * runs the deploy, such as Xano Studio, once its own terms screen is accepted)
+ * set it. The engine asks for the Xano Studio & Xano Engine License Agreement
+ * on a terminal, and an engine this tool starts has none, so without this
+ * variable (`yes`, or a license version) it refuses to start. Not a credential.
+ */
+export const ENGINE_LICENSE_ENV: readonly string[] = ["XANO_ENGINE_ACCEPT_LICENSE"];
 
 /**
  * The `XANO_TELEMETRY` values that leave an `--ephemeral` engine unable to
@@ -191,6 +201,7 @@ export const ENGINE_ENV_ALLOWLIST: readonly string[] = [
   "TMP",
   "USERNAME",
   ...ENGINE_TELEMETRY_ENV,
+  ...ENGINE_LICENSE_ENV,
 ];
 
 /** The child a spawn seam hands back — the part of it this module touches. */
@@ -356,6 +367,37 @@ export interface StartEngineOptions {
    * persistent engine has no lifetime to lift, and keeps its rows when it stops.
    */
   dataDir?: string;
+  /**
+   * Accepts the engine's license before it starts (`local-engine-license.ts`):
+   * the variables to add to its environment, or a rejection that refuses the
+   * start. Defaults to {@link defaultAcceptLicense}; tests pass their own.
+   */
+  acceptLicense?: (executable: string, env: NodeJS.ProcessEnv) => Promise<Record<string, string>>;
+}
+
+/** How long {@link defaultAcceptLicense} waits for `--version --json`. */
+export const LICENSE_PROBE_TIMEOUT_MS = 10_000;
+
+/**
+ * Reads the engine's `--version --json` and asks for its license when the engine
+ * needs it and nobody has accepted that text yet. An engine whose version cannot
+ * be read is started as before: it says why it refuses, if it does.
+ */
+export async function defaultAcceptLicense(executable: string, env: NodeJS.ProcessEnv): Promise<Record<string, string>> {
+  let versionJson: string | undefined;
+  try {
+    const result = spawnSync(executable, ["--version", "--json"], {
+      env: engineChildEnv(env),
+      encoding: "utf8",
+      windowsHide: true,
+      // a binary that does not answer must not hold up the start
+      timeout: LICENSE_PROBE_TIMEOUT_MS,
+    });
+    versionJson = result.status === 0 ? result.stdout : undefined;
+  } catch {
+    versionJson = undefined;
+  }
+  return acceptEngineLicense({ versionJson, env });
 }
 
 /** The first engine release that stops an `--ephemeral` engine after an hour unless given `--ttl`. */
@@ -427,6 +469,14 @@ export async function startEngine(opts: StartEngineOptions): Promise<LocalEngine
   // goes through. Before anything is created, so a tampered entry refuses
   // without leaving a log file behind for an engine that never ran.
   const executable = verifiedEngineExecutable(opts.entry, env);
+  // The license before anything is created: a declined or unanswerable one
+  // refuses the start without leaving a log behind for an engine that never ran.
+  // A spawn seam stands in for the whole engine, so its binary is not run for
+  // anything else; such a caller passes acceptLicense when it wants the step.
+  // Awaited only when there is a step to run, so a start with nothing to ask
+  // spawns in the same tick as before.
+  const acceptLicense = opts.acceptLicense ?? (opts.spawn === undefined ? defaultAcceptLicense : undefined);
+  const licenseEnv = acceptLicense === undefined ? {} : await acceptLicense(executable, env);
 
   const logPath = engineLogPath(opts.name, env);
   mkdirSync(join(localEngineHome(env), "logs"), { recursive: true, mode: 0o700 });
@@ -463,7 +513,7 @@ export async function startEngine(opts: StartEngineOptions): Promise<LocalEngine
       // stdin ignored: nothing here answers a prompt, and an inherited stdin is
       // a detached process competing with the CLI for the terminal.
       stdio: ["ignore", "pipe", "pipe"],
-      env: engineChildEnv(env, opts.ai),
+      env: { ...engineChildEnv(env, opts.ai), ...licenseEnv },
     },
   );
 

@@ -2023,7 +2023,7 @@ export const COMMANDS = {
     // pinned one is state the report carries (E2E pass 21 — documented, not changed).
     notes:
       "A typed --profile that is not stored exits 8; one this project pins (xano.profile.json, $XANO_PROFILE) is reported as not signed in, exit 0.",
-    example: "xanosdk status --json  # → { signedIn, signIn, instance, profile, user, workspace, environment }",
+    example: "xanosdk status --json  # → { signedIn, signIn, instance, profile, capabilities, user, workspace, environment }",
   },
   whoami: {
     group: "Account",
