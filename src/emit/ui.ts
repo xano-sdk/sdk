@@ -376,6 +376,8 @@ export function spinner(msg: string): Spinner {
 
   const clear = () => process.stderr.write("\r\x1b[2K");
   const render = () => {
+    // A question is on the terminal: drawing here would erase it.
+    if (pauseDepth > 0) return;
     const secs = Math.round((Date.now() - start) / 1000);
     const suffix = secs >= 1 ? ` ${style.dim(`(${secs}s)`)}` : "";
     clear();
@@ -422,6 +424,28 @@ const liveSpinners = new Set<Spinner>();
  */
 export function clearProgress(): void {
   for (const spin of [...liveSpinners]) spin.stop();
+}
+
+/** Open {@link pauseProgress} holds. Spinners draw only at zero. */
+let pauseDepth = 0;
+
+/**
+ * Hold every live spinner still while the terminal is the user's: a prompt asked
+ * inside a {@link withSpinner} (the engine license under "Preparing the Xano
+ * Engine…") would otherwise be erased by the next frame, 80 ms after it printed.
+ * Erases the spinner's line once, so what follows starts at column 0, and returns
+ * the release. Holds nest; spinners draw again, from their next frame, once the
+ * last one is released. Calling a release twice releases once.
+ */
+export function pauseProgress(): () => void {
+  if (pauseDepth === 0 && liveSpinners.size > 0) process.stderr.write("\r\x1b[2K");
+  pauseDepth += 1;
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    pauseDepth -= 1;
+  };
 }
 
 /** Run `work` under a {@link spinner}, erasing the line however it settles. */

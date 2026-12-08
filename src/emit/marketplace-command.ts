@@ -100,6 +100,8 @@ import { assertProjectDir } from "./project-dir.js";
 import type { DeclaredPlugin } from "./toolchain-modules.js";
 import { isMachineOutput, writeJson } from "./output.js";
 import { canPrompt } from "./plugin-prompt.js";
+import { syncPrereleasePeerDepsAndSay } from "./prerelease-npmrc.js";
+import { projectSdkVersion } from "./project-sdk.js";
 import type { SyncResult } from "./sync-contributions.js";
 import { blank, detail, formatFields, info, printHuman, safeText, spinner, stdoutStyle, style, success, terminalText, warn } from "./ui.js";
 
@@ -300,6 +302,9 @@ export async function runMarketplaceInstallCommand(args: ParsedArgs): Promise<vo
   // of the route manifest lands now, not at the next `xano:routes`, so
   // `xano:check` is green straight after the install.
   const routes = await refreshRoutesAfterInstall(dir);
+  // A dev or stage SDK is outside every module's peer range: written down, so
+  // a plain `npm install` of this project does not stop where this run retried.
+  const npmrc = syncPrereleasePeerDepsAndSay(dir, projectSdkVersion(dir));
 
   if (isMachineOutput(args)) {
     writeJson({
@@ -309,9 +314,10 @@ export async function runMarketplaceInstallCommand(args: ParsedArgs): Promise<vo
       modules: sync.modules,
       unconfigured: sync.unconfigured,
       written: sync.written,
-      changed: sync.changed || peers.length > 0 || routes === "written",
+      changed: sync.changed || peers.length > 0 || routes === "written" || npmrc !== null,
       peers,
       routes,
+      npmrc,
     });
   }
 }

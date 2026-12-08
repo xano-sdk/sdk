@@ -77,6 +77,7 @@ import {
   CONSTRAINT_PHRASE,
   constraintStop,
   constraintWhere,
+  checkMicroserviceSupport,
   assertStorageModesKept,
   xdoConversionRefused,
   xdoConversionRefusal,
@@ -556,6 +557,12 @@ async function runDeploy(args: ParsedArgs): Promise<void> {
       "plan.target-unreadable",
     );
   }
+  // Also before the confirmation: microservices the instance that owns the
+  // tenant cannot run land and never start, so this warns. An archive that
+  // could not be read is said, not skipped.
+  await checkMicroserviceSupport(await loadArchive().catch(() => undefined), auth, {
+    subject: `release "${release.target.label}"`,
+  });
   // Also before the confirmation: a public URL the release serves under another
   // slug moves the moment it lands, and every client of the old one breaks.
   const moves: CanonicalMove[] = await Promise.all([loadArchive(), loadLive()]).then(
