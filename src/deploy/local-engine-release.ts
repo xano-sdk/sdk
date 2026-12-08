@@ -489,7 +489,7 @@ function readArchiveFile(path: string): Uint8Array {
  * The engine's own `--licenses` prints the full text and its third-party notices.
  */
 export const ENGINE_LICENSE_NOTICE =
-  "Xano Engine is free to run under the Xano Engine License: https://docs.xano.com/legal/xano-engine-license";
+  "Xano Engine is free to run under the Xano Studio & Xano Engine License: https://docs.xano.com/legal/studio-and-engine-license";
 
 export interface AcquireEngineOptions {
   /**
