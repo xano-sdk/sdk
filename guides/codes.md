@@ -62,6 +62,8 @@ Printed as `! …` on stderr, and as `{ code, message }` in a `--json` document'
 | `deploy.env-written` | Environment variables from the bundle … written. |
 | `deploy.ephemeral-write` | Says which ephemeral this deploy writes to. |
 | `deploy.import-failed-backup` | The import failed. Your pre-deploy snapshot is on branch "…". |
+| `deploy.microservice-support-unknown` | Microservice support on the target instance could not be confirmed; deploying anyway. |
+| `deploy.microservice-unsupported` | The target instance does not have microservice support, so … will land but not start until a deploy after support is enabled. |
 | `deploy.open-no-url` | --open had no URL to open — the deploy reported none. |
 | `deploy.overwrite-changed` | `--overwrite`: … object… changed in Xano since the last sync … overwritten: |
 | `deploy.replace-wipe` | `--replace` wipes … before importing — including table data and history. |
@@ -257,8 +259,10 @@ Printed as `! …` on stderr, and as `{ code, message }` in a `--json` document'
 | `static-env.not-injected` | The deploy's frontend config was not injected into some static routes (no HTML document or `<head>`); they run with it unset. |
 | `static-env.secret-like` | A `--static-env` value looks like a secret, and every one is published in the static site's config. |
 | `static-env.unscannable-seed` | … non-public seed column… the static scan cannot search for — too short to match on, or not text at all — so they were NOT checked. |
+| `static.building` | The static host is building … from source: it has a package.json at its root, so the host runs the app's build and serves what that build writes, not these f… |
 | `static.hidden-unserved` | The build has files under a dot segment (`.well-known/`, …), which the static host never serves; those paths answer with the fallback page. |
 | `static.link-skipped` | A symlink in the build points outside it, or to nothing, so it was not uploaded. |
+| `static.no-build-script` | The static host took … as an app's source: it has a package.json at its root, which declares no `build` script (nor `build:prod` or `build:production`), so t… |
 | `static.republish` | The import failed — republishing the frontend so the static host keeps serving. |
 | `static.routing-inferred-multipage` | Routing was inferred as multipage only because the build ships … beside index.html — the shape of a single-page app with its own … page. |
 | `static.site-line-ignored` | package.json's `staticHost` line is not a site name (lowercase letters and digits), so it was ignored and the frontend publishes to `default`. |

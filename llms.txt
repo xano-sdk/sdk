@@ -1,4 +1,4 @@
-# xanosdk v1.0.34
+# xanosdk v1.0.35-stage.25
 
 > TypeScript SDK that compiles a typed Xano workspace into the importable packageExport JSON bundle.
 
@@ -8,6 +8,10 @@ websocket channels, AI agents, MCP servers, file storage and redis. This SDK
 authors it in TypeScript — typed def objects registered on a
 `workspace(name)` — compiled to one importable bundle by `npx @xano/sdk export
 ./xano/index.ts`, shipped live by `deploy`.
+
+Write TypeScript only, never XanoScript (`.xs` files, `stack { … }` blocks):
+nothing here reads it. To also get XanoScript out of the TypeScript, install the
+`@xano-sdk/xanoscript` module (`npx @xano/sdk marketplace install @xano-sdk/xanoscript`).
 
 Def modules execute at BUILD time only: `s.*` factories return data, and the engine
 runs the compiled stack per request — statements in order, a statement's `as:`
@@ -196,9 +200,12 @@ Commands here run as `npx @xano/sdk <cmd>`: `init` → `deploy` → URL. A deplo
   - Inspect a staged branch with `workspace export --branch <label>` or
     `workspace diff <entry> --branch <label>`.
 - ⚠ The redis family, `s.lambda`, `s.db.direct_query`, `s.await`, async runs,
-  `s.microservice.request`, `s.zip.*`, the raw-file readers, Datadog and Webflow need an
-  INSTANCE CAPABILITY: they deploy clean and fail on the first request if the target lacks it.
+  `s.zip.*`, the raw-file readers, Datadog and Webflow need an INSTANCE CAPABILITY:
+  they deploy clean and fail on the first request if the target lacks it.
   `export`/`deploy` list what the bundle needs — compare it to the target yourself.
+- ⚠ A `microservice()` def needs MICROSERVICE SUPPORT on the target: check
+  `xanosdk whoami --json` → `capabilities.microservices` first. On `false` it lands but never
+  starts (deploys warn); leave defs out with `exclude: ["microservice"]`. `s.microservice.request` runs anywhere.
 - Backend SECRETS stay out of the repo: declare the NAME, value empty, in `workspaceConfig({ env })`
   passed to `registerWorkspace()`; the VALUE lives in `xano/.env` — gitignored, kept across a
   pull, read by every build. `--backend-env-file <path>` replaces that default (CI has

@@ -29,6 +29,7 @@ import {
   UPGRADE_REMEDY,
   type SignInTarget,
 } from "../auth/store.js";
+import { projectInstanceCapabilities, type InstanceCapabilities } from "../deploy/instance-capabilities.js";
 import { shellQuote } from "../util/shell-quote.js";
 
 /** Bound the metadata fetch so a stalled endpoint can't hang the CLI. */
@@ -53,6 +54,8 @@ export interface Profile {
    * saying "default" there would misreport where the credential came from.
    */
   profile: ProfileSelection | null;
+  /** What the instance can do, projected from the same `auth/me` answer. */
+  capabilities: InstanceCapabilities;
 }
 
 /** A pinned workspace as `whoami` and `status` both print it. */
@@ -250,6 +253,7 @@ export async function fetchProfile(args: ParsedArgs): Promise<Profile> {
     workspaceId: auth.workspaceId,
     workspace: await pinnedWorkspace(auth),
     profile: auth.profile ?? null,
+    capabilities: projectInstanceCapabilities(data),
   };
 }
 
@@ -303,6 +307,15 @@ export function profileValue(profile: ProfileSelection | null, s: ReturnType<typ
     : `${profile.name} ${s.dim(`· ${profileSourceLabel(profile.source, profile.defaultIn)}`)}`;
 }
 
+/**
+ * The "Microservices" row `whoami` and `status` both print, or none when the
+ * instance did not say: an unknown is not a "no", so it is left out.
+ */
+export function capabilityRows(c: InstanceCapabilities | null): Array<[string, string]> {
+  if (c === null || c.microservices === null) return [];
+  return [["Microservices", c.microservices ? "supported" : "not supported on this instance"]];
+}
+
 /** Render the profile as an aligned, colorized summary for an interactive terminal. */
 function prettyProfile(p: Profile): string {
   const s = stdoutStyle();
@@ -314,6 +327,7 @@ function prettyProfile(p: Profile): string {
       ["Instance", s.bold(s.cyan(p.instance))],
       ["Workspace", workspaceValue(p.workspace, s)],
       ["Profile", profileValue(p.profile, s)],
+      ...capabilityRows(p.capabilities),
     ])
   );
 }

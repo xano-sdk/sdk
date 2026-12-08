@@ -169,6 +169,15 @@ export interface PublishSummary {
   /** The site did not exist on the target, and this publish created it. */
   createdSite?: true;
   /**
+   * The host took the upload as an app's source (a `package.json` at its root)
+   * and is building it: it goes live only once that build succeeds, so it is
+   * not polled, and `url` is the site's address (absent on a site that has
+   * never served a build). Absent otherwise. For a nested frontend it is the
+   * first app's, as the other top-level fields are; `sites[].building` says
+   * which apps are building.
+   */
+  building?: true;
+  /**
    * A nested frontend (`frontend/<site>/`): each app's publish, in folder
    * order. The top-level `url`, `canonical` and `routing` are the first app's.
    */
@@ -705,11 +714,12 @@ async function publishToLocalEngine(
   detail("Not scanned for non-public seed values — publish holds no seed rows. `deploy --static` runs that scan.");
 }
 
-/** The `site`/`createdSite`/`sites` a publish document carries, when the project named its site(s). */
-function siteFields(published: StaticPublishSummary): Pick<PublishSummary, "site" | "createdSite" | "sites"> {
+/** The `site`/`createdSite`/`sites` a publish document carries, when the project named its site(s), and `building`. */
+function siteFields(published: StaticPublishSummary): Pick<PublishSummary, "site" | "createdSite" | "building" | "sites"> {
   return {
     ...(published.site !== undefined ? { site: published.site } : {}),
     ...(published.createdSite === true ? { createdSite: true as const } : {}),
+    ...(published.building === true ? { building: true as const } : {}),
     ...(published.sites !== undefined ? { sites: published.sites } : {}),
   };
 }
