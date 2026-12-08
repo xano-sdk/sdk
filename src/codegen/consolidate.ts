@@ -49,11 +49,30 @@
  * discard real data under the banner of tidying metadata. So this compares
  * everything and forgives one key, rather than comparing little and forgiving
  * the rest.
+ *
+ * ## Sections that are never generated are not checked at all
+ *
+ * The rule "one guid names one object" exists to protect the generated tree: a
+ * repeat would become two files pinning one guid, or repoint a reference. A
+ * section the decoder never turns into source (see `UNSUPPORTED_SECTIONS`)
+ * produces no file and is resolved by no reference, so it has nothing to
+ * protect, and some of those sections repeat a guid by design. Every `service`
+ * row is one VERSION of a tracked branch (draft, active, deactivated,
+ * deprecated), and all versions of that branch share one tracking guid. Checking
+ * them refused every workspace that had used service versioning.
+ *
+ * Such a section is skipped whole: its rows pass through untouched, and its
+ * guids are never registered, so a source object that happens to share one is
+ * not refused as a cross-kind clash.
  */
 import { PAYLOAD_ARRAY_KEYS } from "../workspace/export.js";
+import { UNSUPPORTED_SECTIONS } from "./omissions.js";
 
 /** The one generated key a repeat is allowed to disagree about. */
 const EDITOR_METADATA_KEY = "_xsid";
+
+/** Sections the decoder never generates into source, so a guid there names no file. */
+const UNGENERATED_SECTIONS: ReadonlySet<string> = new Set(Object.keys(UNSUPPORTED_SECTIONS));
 
 /** How many differing paths a conflict reports before it stops listing them. */
 const MAX_REPORTED_PATHS = 12;
@@ -190,6 +209,7 @@ export function consolidateSourceDuplicates(payload: Record<string, unknown>): C
   const copies = new Map<string, { count: number; metadataOnly: boolean }>();
 
   for (const payloadKey of PAYLOAD_ARRAY_KEYS) {
+    if (UNGENERATED_SECTIONS.has(payloadKey)) continue;
     const section = payload[payloadKey];
     if (!Array.isArray(section)) continue;
 
