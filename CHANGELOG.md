@@ -8,6 +8,16 @@ summarizes one release and links to its full notes.
 
 ---
 
+## 1.0.36 — Older workspaces import again
+
+_2026-12-08_ · [release notes](https://github.com/xano-sdk/sdk/releases/tag/v1.0.36)
+
+This release fixes importing older workspaces. A workspace that had ever used service versioning could not be pulled or opened in Studio: the import refused it, even though nothing was wrong with the workspace. It now imports.
+
+- Workspaces that used service versioning import again
+
+---
+
 ## 1.0.35 — The engine asks for its license
 
 _2026-12-08_ · [release notes](https://github.com/xano-sdk/sdk/releases/tag/v1.0.35)
