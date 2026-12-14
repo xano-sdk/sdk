@@ -518,15 +518,16 @@ function namedSiteDirs(projectDir: string): { site: string; dir: string | null }
  * the last site pull here recorded (`.xano/sites.json`), or when its
  * description names a commit in the project's git history with no uncommitted
  * changes. A site the workspace does not have, or one that serves nothing, is
- * left out. Reads only; throws when the sites cannot be read.
+ * left out. `listed` is the workspace's sites when the caller already read
+ * them. Reads only; throws when the sites cannot be read.
  */
-export async function siteDrift(target: SiteTarget, projectDir: string): Promise<SiteDrift[]> {
+export async function siteDrift(target: SiteTarget, projectDir: string, listed?: readonly StaticHostRow[]): Promise<SiteDrift[]> {
   const named = namedSiteDirs(projectDir);
   if (named.length === 0) return [];
   const sh = await import("../deploy/static-host.js");
   const { readSiteRecords } = await import("../deploy/site-record.js");
   const { buildCommit, commitInHistory } = await import("../deploy/build-provenance.js");
-  const rows = await sh.listStaticHosts(target);
+  const rows = listed ?? (await sh.listStaticHosts(target));
   const records = readSiteRecords(projectDir);
   const out: SiteDrift[] = [];
   for (const { site, dir } of named) {

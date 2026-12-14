@@ -443,6 +443,10 @@ export interface ParsedArgs {
   noSites?: boolean;
   /** `site serve <site> <build> --env dev|prod`: the environment that serves the build. */
   siteEnv?: "dev" | "prod";
+  /** `site adopt <site> --from-git [repo]`: bring the site's Git repository into the project. */
+  fromGit?: boolean;
+  /** `site adopt --ref <branch>`: the branch or tag to bring in (default: the repository's default branch). */
+  ref?: string;
   /**
    * Not parsed: filled in by `prepareStaticPlan` (`static-sites.ts`) before a
    * static publish. The site the project's `staticHost` line names, used when
@@ -1134,6 +1138,8 @@ export function parseArgs(argv: string[]): ParsedArgs {
   let noSites = false;
   let noStaticSource = false;
   let siteEnv: "dev" | "prod" | undefined;
+  let fromGit = false;
+  let ref: string | undefined;
   // Null-prototype maps: a user-chosen key lands as a key. On a plain `{}`,
   // `m["__proto__"] = v` is a prototype set, not a store — the pair vanished.
   const staticEnv = Object.create(null) as Record<string, string>;
@@ -1352,6 +1358,12 @@ export function parseArgs(argv: string[]): ParsedArgs {
         );
       }
       siteEnv = value;
+    } else if (arg === "--from-git") {
+      fromGit = true;
+    } else if (arg === "--ref") {
+      ref = requireValue(arg);
+    } else if (arg.startsWith("--ref=")) {
+      ref = attachedValue(arg, "--ref=");
     } else if (arg === "--with-sites") {
       withSites = true;
     } else if (arg === "--no-sites") {
@@ -2419,6 +2431,8 @@ export function parseArgs(argv: string[]): ParsedArgs {
     ...(noSites ? { noSites } : {}),
     ...(noStaticSource ? { noStaticSource } : {}),
     ...(siteEnv === undefined ? {} : { siteEnv }),
+    ...(fromGit ? { fromGit } : {}),
+    ...(ref === undefined ? {} : { ref }),
     staticEnv,
     envVars,
     envFile,
