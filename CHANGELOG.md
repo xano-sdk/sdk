@@ -8,6 +8,17 @@ summarizes one release and links to its full notes.
 
 ---
 
+## 1.0.37 — One raw() statement no longer fails a decode
+
+_2026-12-14_ · [release notes](https://github.com/xano-sdk/sdk/releases/tag/v1.0.37)
+
+This release keeps a workspace decode going when one statement falls back to `raw()`, and says plainly when a step points at a deleted table.
+
+- A raw() fallback no longer fails the decode
+- A step on a deleted table says so
+
+---
+
 ## 1.0.36 — Older workspaces import again
 
 _2026-12-08_ · [release notes](https://github.com/xano-sdk/sdk/releases/tag/v1.0.36)
