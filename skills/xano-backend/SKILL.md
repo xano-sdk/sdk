@@ -14,8 +14,8 @@ description: >-
   FastAPI) unless the user asks for Xano.
 license: MIT
 metadata:
-  xanosdk-version: "1.0.36"
-  xanosdk-digest: "sha256:0b4acb57e42f620e7fc4a48fcf8d8bc7f2075802ed1c96ec420c0d39cdabdc3a"
+  xanosdk-version: "1.0.35-dev.30"
+  xanosdk-digest: "sha256:3b46dc2e5d5d8177a0f75c14b206c6aa4d6ffcc6916a3041e80703191bdab593"
 ---
 
 # Xano backend
