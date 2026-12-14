@@ -154,7 +154,7 @@ export function decodeBundle(
   // the tree lands.
   const docTokens = planDocumentationTokens(payload);
 
-  const refs = RefIndex.fromPayload(payload, ctx);
+  const refs = RefIndex.fromPayload(payload, ctx, { wholeWorkspace: true });
 
   for (const [section, policy] of Object.entries(UNSUPPORTED_SECTIONS)) {
     const entries = payload[section];
