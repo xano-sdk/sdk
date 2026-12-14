@@ -3,7 +3,9 @@
  * (static hosts) a frontend publishes to, and the one this project names —
  * plus `site pull [site…]`, which brings each site's live code into
  * `frontend/`, and `site serve <site> <build> --env dev|prod`, which puts an
- * existing build on an environment (DEV-10113; the work is in `sites-api.ts`).
+ * existing build on an environment (DEV-10113; the work is in `sites-api.ts`),
+ * and `site adopt <site> --from-git`, which makes the project the source of a
+ * site that syncs from its own Git repository (DEV-10121; `site-adopt.ts`).
  *
  * A site is a workspace's: it has an address per environment (Dev always,
  * Prod once someone adds it in Xano), and each environment serves one build.
@@ -28,9 +30,10 @@ import { unknownSubcommand, UsageError } from "./errors.js";
 import { isMachineOutput, writeJson } from "./output.js";
 import { detail, info, step, success, warn } from "./ui.js";
 import { FRONTEND_DIR, frontendApps, isSiteName, writeStaticHostLine } from "./frontend-apps.js";
-import type { StaticHostReadTarget } from "../deploy/static-host.js";
+import type { StaticHostReadTarget, StaticHostRow } from "../deploy/static-host.js";
 import { projectSites, readSites } from "./sites-api.js";
 import type { SiteDrift, SiteEnvReport, SiteListReport, SitePullEntry, SitePullReport } from "./sites-api.js";
+import type { SiteAdoptReport } from "./site-adopt.js";
 
 /** Seams the tests replace; production callers pass nothing. */
 export interface SiteCommandOptions {
@@ -44,11 +47,12 @@ export async function runSiteCommand(args: ParsedArgs, opts: SiteCommandOptions 
   if (args.subcommand === "use") return runSiteUse(args, opts);
   if (args.subcommand === "pull") return runSitePull(args, opts);
   if (args.subcommand === "serve") return runSiteServe(args, opts);
+  if (args.subcommand === "adopt") return runSiteAdopt(args, opts);
   throw unknownSubcommand("site", args.subcommand);
 }
 
 /** The backend whose sites are read: `--on`, else the workspace. */
-async function siteBackend(args: ParsedArgs, verb: "list" | "use" | "pull" | "serve", opts: SiteCommandOptions): Promise<ResolvedSource> {
+async function siteBackend(args: ParsedArgs, verb: "list" | "use" | "pull" | "serve" | "adopt", opts: SiteCommandOptions): Promise<ResolvedSource> {
   const slot = requireBackendSlot("site", verb, "on");
   return resolveBackend(slot, args.on ?? "workspace", {
     credential: () => getAccessToken(args),
@@ -100,7 +104,10 @@ async function runSiteList(args: ParsedArgs, opts: SiteCommandOptions): Promise<
       detail(envLine("Dev:  ", site.dev));
       detail(envLine("Prod: ", site.prod));
     }
-    if (site.repo !== null) detail(`Repository: ${site.repo}`);
+    if (site.repo !== null) {
+      detail(`Repository: ${site.repo} (Sync from Git)`);
+      detail(adoptHint(site.name));
+    }
   }
   for (const name of missing) {
     info(`${name} (this project's — not on ${named} yet; the first publish creates it)`);
@@ -335,12 +342,14 @@ export async function workspaceSiteNames(args: ParsedArgs, opts: SiteCommandOpti
 
 /**
  * After a backend `pull` from the workspace: say which sites the project names
- * are live on a build its frontend does not hold, and how to bring each down.
+ * are live on a build its frontend does not hold, and how to bring each down,
+ * and which sites sync from their own Git repository, and how to adopt each.
  * Changes nothing, and is skipped quietly when the sites cannot be read — a
  * hint is never worth failing a pull over.
  */
 export async function hintSiteDrift(args: ParsedArgs, projectDir: string, opts: SiteCommandOptions = {}): Promise<void> {
   let drift: SiteDrift[];
+  let synced: { site: string; repo: string }[];
   try {
     const resolved = await resolveBackend(requireBackendSlot("site", "pull", "on"), "workspace", {
       credential: () => getAccessToken(args),
@@ -348,11 +357,29 @@ export async function hintSiteDrift(args: ParsedArgs, projectDir: string, opts: 
       ...(opts.deps === undefined ? {} : { deps: opts.deps }),
     });
     const { siteDrift } = await import("./sites-api.js");
-    drift = await siteDrift(readTarget(resolved), projectDir);
+    const { listStaticHosts } = await import("../deploy/static-host.js");
+    const target = readTarget(resolved);
+    const rows = await listStaticHosts(target);
+    drift = await siteDrift(target, projectDir, rows);
+    synced = unadoptedGitSites(rows, projectDir);
   } catch {
     return;
   }
   for (const d of drift) info(driftWords(d));
+  for (const g of synced) info(`${g.site} syncs from ${g.repo}. ${adoptHint(g.site)}`);
+}
+
+/** The command that makes this project a Git-synced site's source. */
+function adoptHint(site: string): string {
+  return `\`xanosdk site adopt ${site} --from-git\` brings its repository into ${FRONTEND_DIR}/${site}/ and turns the sync off.`;
+}
+
+/** The workspace's Git-synced sites this project keeps no app for: the ones `site adopt` would bring in. */
+function unadoptedGitSites(rows: readonly StaticHostRow[], projectDir: string): { site: string; repo: string }[] {
+  const kept = frontendApps(projectDir).apps.map((a) => a.site);
+  return rows.flatMap((row) =>
+    row.repo === undefined || kept.includes(row.name) ? [] : [{ site: row.name, repo: row.repo }],
+  );
 }
 
 /** `shop is live on build 136 (published from commit 011765b), which isn't in this frontend. Run …`. */
@@ -424,4 +451,82 @@ async function runSiteServe(args: ParsedArgs, opts: SiteCommandOptions): Promise
   const label = env === "prod" ? "Prod" : "Dev";
   success(`${label} of "${site}" now serves build ${buildId}${result.previous === null ? "" : ` (it served ${result.previous.id === null ? result.previous.canonical : `build ${result.previous.id}`})`}`);
   if (result.url !== null) detail(result.url);
+}
+
+/* ------------------------------------------------------------------ *
+ * site adopt
+ * ------------------------------------------------------------------ */
+
+/** The plan, in words, on stderr. */
+function adoptPlanWords(plan: SiteAdoptReport, named: string): void {
+  step(`Adopting the site "${plan.site}" on ${named}`);
+  info(`${plan.repo} (${plan.ref}) → ${plan.dir}/`);
+  detail(plan.mode === "subtree" ? "With its history: a subtree merge into this project's git repository." : "As a plain copy: this project is not a git repository.");
+  if (plan.split !== null) detail(`${FRONTEND_DIR}/ is one app; it moves into ${plan.split.to}/ first, as \`xanosdk frontend split\` does.`);
+  if (plan.replaces) detail(`Replaces what ${plan.dir}/ holds now (--force).`);
+  if (plan.syncWasOn) detail(`Then turns Sync from Git off for "${plan.site}", and clears its deploy key.`);
+}
+
+async function runSiteAdopt(args: ParsedArgs, opts: SiteCommandOptions): Promise<void> {
+  const hint = { hintFor: { command: "site", subcommand: "adopt" } };
+  const [name, repo] = args.positionals;
+  if (name === undefined || name === "") {
+    throw new UsageError("`xanosdk site adopt` needs the site's name, e.g. `xanosdk site adopt firstsite --from-git`.", {
+      helpFor: { command: "site", subcommand: "adopt" },
+    });
+  }
+  if (!isSiteName(name)) throw new UsageError(`"${name}" is not a site name: lowercase letters and digits only, like "default" or "shop".`, hint);
+  if (args.fromGit !== true) {
+    throw new UsageError(
+      `\`xanosdk site adopt\` brings a site's Git repository in: add \`--from-git\`, e.g. \`xanosdk site adopt ${name} --from-git\`.`,
+      hint,
+    );
+  }
+  const resolved = await siteBackend(args, "adopt", opts);
+  const named = describeBackend(resolved);
+  const { adoptSite } = await import("./site-adopt.js");
+  const { confirm } = await import("./prompt.js");
+  const { yesRerun } = await import("./retry-command.js");
+  const report = await adoptSite({
+    target: readTarget(resolved),
+    projectDir: process.cwd(),
+    site: name,
+    ...(repo === undefined ? {} : { repo }),
+    ...(args.ref === undefined ? {} : { ref: args.ref }),
+    force: args.force === true,
+    confirm: async (plan) => {
+      adoptPlanWords(plan, named);
+      if (args.yes === true) return true;
+      return confirm(
+        `Bring ${plan.repo} into ${plan.dir}/${plan.syncWasOn ? ` and turn Sync from Git off for "${plan.site}"` : ""}?`,
+        { flag: "--yes", refusal: { details: { written: false }, ...yesRerun(args, "site adopt") } },
+      );
+    },
+  });
+  if (report.syncError !== null) process.exitCode = 1;
+  if (isMachineOutput(args)) {
+    writeJson(report);
+    return;
+  }
+  if (report.declined) {
+    info("Nothing was written, and the site still syncs from Git.");
+    return;
+  }
+  success(`Brought ${report.repo} (${report.ref}) into ${report.dir}/${report.mode === "subtree" ? ", with its history" : ""}`);
+  if (report.syncOff) success(`Sync from Git is off for "${report.site}": this project is its source now`);
+  if (report.syncError !== null) {
+    warn(
+      `The code is in, but Sync from Git is still on for "${report.site}": ${report.syncError}. ` +
+        "Turn it off in the site's settings in Xano (clear the repository), or the next push to the repository replaces what this project publishes.",
+      "site.sync-still-on",
+    );
+  }
+  if (!report.app) {
+    warn(
+      `${report.dir}/ is not an app \`xanosdk publish\` can build yet: it needs a package.json with a \`build\` script, or an index.html.`,
+      "site.not-an-app",
+    );
+  }
+  detail(`Next: \`xanosdk publish --site ${report.site}\` publishes it to Dev.`);
+  detail(`Then \`xanosdk site serve ${report.site} <build> --env prod\` promotes that build to Prod (\`xanosdk site list\` names the build).`);
 }

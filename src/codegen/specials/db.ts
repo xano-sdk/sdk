@@ -124,6 +124,12 @@ function unboundTableArg(a: SpecialArgs, what: string): TableArg {
 }
 
 
+function numericTableDecline(a: SpecialArgs, path: string, storedId: number): null {
+  return a.refs.wholeWorkspace
+    ? declineHere(`references table ${storedId}, which no longer exists in the workspace`, "workspace-defect")
+    : declineHere(`${path}: context.dbo.id is a numeric object reference`);
+}
+
 /**
  * The `tableAlias:` argument for a stored `context.dbo.as`.
  *
@@ -585,7 +591,7 @@ function dboOp(shape: DboOpShape): SpecialDecoder {
     if (!isReferenceId(storedId))
       return declineHere(`${shape.path}: context.dbo.id is not a reference id`);
     if (isBoundNumericId(storedId))
-      return declineHere(`${shape.path}: context.dbo.id is a numeric object reference`);
+      return numericTableDecline(a, shape.path, storedId as number);
     const entriesIn = inputEntries(a.stored);
     if (!entriesIn) return null;
 
@@ -795,7 +801,7 @@ const dbAddOrEdit: SpecialDecoder = (a) => {
   if (!isReferenceId(storedId))
     return declineHere("db.add_or_edit: context.dbo.id is not a reference id");
   if (isBoundNumericId(storedId))
-    return declineHere("db.add_or_edit: context.dbo.id is a numeric object reference");
+    return numericTableDecline(a, "db.add_or_edit", storedId as number);
   // `dbo.as` is read by PRESENCE, like every other db statement: it is authored
   // per statement, so its absence is data. Requiring it here would make
   // `add_or_edit` the one db statement that could not decode without an alias.
@@ -1007,7 +1013,7 @@ const dbBulkDelete: SpecialDecoder = (a) => {
   if (!isReferenceId(storedId))
     return declineHere("db.bulk.delete: context.dbo.id is not a reference id");
   if (isBoundNumericId(storedId))
-    return declineHere("db.bulk.delete: context.dbo.id is a numeric object reference");
+    return numericTableDecline(a, "db.bulk.delete", storedId as number);
   const table = isUnboundId(storedId)
     ? unboundTableArg(a, "db.bulk.delete")
     : tableArg(a, String(storedId));
@@ -1074,7 +1080,7 @@ const dbIncrement: SpecialDecoder = (a) => {
   if (!isReferenceId(storedId))
     return declineHere("db.increment: context.dbo.id is not a reference id");
   if (isBoundNumericId(storedId))
-    return declineHere("db.increment: context.dbo.id is a numeric object reference");
+    return numericTableDecline(a, "db.increment", storedId as number);
   const table = isUnboundId(storedId)
     ? unboundTableArg(a, "db.increment")
     : tableArg(a, String(storedId));
@@ -1228,7 +1234,7 @@ const dbQuery: SpecialDecoder = (a) => {
   if (!isReferenceId(storedId))
     return declineHere("db.query: context.dbo.id is not a reference id");
   if (isBoundNumericId(storedId))
-    return declineHere("db.query: context.dbo.id is a numeric object reference");
+    return numericTableDecline(a, "db.query", storedId as number);
   if (Array.isArray(a.stored.input) && a.stored.input.length > 0)
     return declineHere("db.query: statement-level input[] is populated");
 

@@ -377,6 +377,11 @@ export const FLAGS = {
     summary: "On a frontend with one app per site (frontend/<site>/), publish only this site's app (default: every app)",
   },
   create: { spec: "--create", summary: "Create the site on the target when it has none by that name" },
+  "from-git": {
+    spec: "--from-git",
+    summary: "Bring the site's Git repository into frontend/<site>/: the one it syncs from, or the repository named after the site",
+  },
+  ref: { spec: "--ref <branch>", summary: "The branch or tag to bring in (default: the repository's default branch, the one Xano's sync clones)" },
   "with-sites": {
     spec: "--with-sites",
     summary:
@@ -1583,7 +1588,7 @@ export const COMMANDS = {
   },
   site: {
     group: "Deploy",
-    display: "site <list|use|pull|serve>",
+    display: "site <list|use|pull|serve|adopt>",
     summary:
       "The sites (static hosts) your frontend publishes to, and the one this project names in package.json (`xanosdk.@xano/sdk.staticHost`)",
     subcommands: {
@@ -1626,6 +1631,23 @@ export const COMMANDS = {
           ...AUTH,
         ],
         example: "xanosdk site serve shop 136 --env prod",
+      },
+      adopt: {
+        summary:
+          "Make this project the source of a site that syncs from its own Git repository: brings the repository into frontend/<site>/ (with its history, as `git subtree add` does, when the project is a git repository; a plain copy otherwise), splits a one-app frontend/ first, then turns Sync from Git off for the site. Asks first; keeps a frontend/<site>/ that is already there unless --force. Then `xanosdk publish` publishes it to Dev",
+        args: [
+          { name: "site", required: true },
+          { name: "repo", required: false },
+        ],
+        flags: [
+          { key: "from-git", summary: "Bring in the site's Git repository (required): the one it syncs from, or [repo]" },
+          "ref",
+          { key: "force", summary: "Replace a frontend/<site>/ that is already there" },
+          { key: "yes", summary: "Bring it in and turn Sync from Git off without asking (required when there is no terminal)" },
+          SITE_ON,
+          ...AUTH,
+        ],
+        example: "xanosdk site adopt firstsite --from-git --yes",
       },
     },
   },

@@ -393,22 +393,45 @@ terminal); `site list` names the build each environment serves.
 npx @xano/sdk site serve shop 136 --env prod --yes
 ```
 
+**Adopting a Git-synced site.** A site that syncs from its own Git repository builds from that
+repository, not from a project. `npx @xano/sdk site adopt <site> --from-git [repo] [--ref <branch>]`
+makes this project its source: it brings the repository the site syncs from (or `repo`) into
+`frontend/<site>/`, then turns Sync from Git off for the site so the two no longer replace each
+other's builds. `--ref` picks the branch; the default is the repository's default branch, the one
+the sync builds. In a project that is a git repository the repository comes in with its history,
+as a subtree merge that `git subtree pull --prefix frontend/<site>` can update later; the project
+must have no uncommitted changes to tracked files first. Elsewhere it is a plain copy. A one-app
+`frontend/` is split into `frontend/<its site>/` first, as `frontend split` does. A
+`frontend/<site>/` that is already there is kept unless `--force`. It lists the plan and asks
+(`--yes` off a terminal). Turning the sync off also clears the site's deploy key. Then
+`npx @xano/sdk publish --site <site>` publishes it to Dev, and `site serve <site> <build> --env prod`
+promotes that build. `site list` names the repository of each Git-synced site, and `pull` names
+the ones the project keeps no folder for.
+
+```bash
+npx @xano/sdk site adopt firstsite --from-git --yes
+npx @xano/sdk site adopt firstsite --from-git git@github.com:acme/site.git --ref next --json
+```
+
 **From code.** `@xano/sdk/node` exports the same work, so a tool calls it in-process instead of
 running the CLI. Each takes `target: { baseUrl, workspaceId, accessToken }`:
 
 ```ts
-import { listSites, pullSites, serveBuild } from "@xano/sdk/node";
+import { adoptSite, listSites, pullSites, serveBuild } from "@xano/sdk/node";
 
 const target = { baseUrl: "https://x1.xano.io", workspaceId: 12, accessToken };
 const sites = await listSites({ target, projectDir });            // SiteListReport: what `site list --json` prints
 const plan = await pullSites({ target, projectDir, dryRun: true }); // SitePullReport, nothing written
 const done = await pullSites({ target, projectDir, sites: ["shop"], force: false, confirm: (p) => p.sites.length > 0 });
 const served = await serveBuild({ target, site: "shop", buildId: 136, env: "prod" }); // { canonical, previous, url }
+const adopted = await adoptSite({ target, projectDir, site: "firstsite", confirm: (p) => !p.replaces }); // SiteAdoptReport
 ```
 
 `pullSites` throws `SiteNotFoundError` (exit code 8) for a site name the workspace does not have;
 `serveBuild` throws it for an unknown site and `SiteBuildError` for a build the site does not have
-(8) or one that was not built (1).
+(8) or one that was not built (1). `adoptSite` throws `SiteNotFoundError` for an unknown site and
+`SiteAdoptError` (1) when it cannot go ahead, with nothing written; when the code is in but the sync
+could not be turned off, it returns with `syncError` set instead.
 
 **Where a build came from** — every static build the SDK uploads carries a description:
 `Published from the CLI · commit a119141`, with ` (uncommitted changes)` when a tracked file
