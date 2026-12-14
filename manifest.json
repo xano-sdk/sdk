@@ -1,6 +1,6 @@
 {
   "name": "xanosdk",
-  "version": "1.0.36",
+  "version": "1.0.37-dev.35",
   "description": "TypeScript SDK that compiles a typed Xano workspace into the importable packageExport JSON bundle.",
   "coverage": {
     "objectKinds": {
@@ -11418,6 +11418,63 @@
         }
       ],
       "description": "Mint a token for every documentation gate that has none (never replaces one)"
+    },
+    {
+      "command": "site adopt",
+      "args": "<site> [repo]",
+      "flags": [
+        {
+          "flag": "--from-git",
+          "description": "Bring in the site's Git repository (required): the one it syncs from, or [repo]"
+        },
+        {
+          "flag": "--ref <branch>",
+          "description": "The branch or tag to bring in (default: the repository's default branch, the one Xano's sync clones)"
+        },
+        {
+          "flag": "--force",
+          "description": "Replace a frontend/<site>/ that is already there"
+        },
+        {
+          "flag": "--yes, -y",
+          "description": "Bring it in and turn Sync from Git off without asking (required when there is no terminal)"
+        },
+        {
+          "flag": "--on <backend>",
+          "description": "Read this backend's sites instead of your workspace's: workspace, ephemeral, ephemeral:<name>, local, local:<name>, or tenant:<name>",
+          "examples": [
+            "workspace",
+            "ephemeral",
+            "local"
+          ]
+        },
+        {
+          "flag": "--origin <origin>",
+          "description": "Xano OAuth host for `login` and a XANO_REFRESH_TOKEN exchange (default: $XANO_ORIGIN)"
+        },
+        {
+          "flag": "--config <path>",
+          "description": "Explicit credential file (default: $XANO_CONFIG)"
+        },
+        {
+          "flag": "--local-auth",
+          "description": "Use the project-local ./.xano/auth.json instead of the shared cache"
+        }
+      ],
+      "selectors": [
+        {
+          "slot": "--on",
+          "role": "on",
+          "default": "none",
+          "grammar": "workspace, ephemeral, ephemeral:<name>, local, local:<name>, or tenant:<name>",
+          "values": [
+            "workspace",
+            "ephemeral",
+            "local"
+          ]
+        }
+      ],
+      "description": "Make this project the source of a site that syncs from its own Git repository: brings the repository into frontend/<site>/ (with its history, as `git subtree add` does, when the project is a git repository; a plain copy otherwise), splits a one-app frontend/ first, then turns Sync from Git off for the site. Asks first; keeps a frontend/<site>/ that is already there unless --force. Then `xanosdk publish` publishes it to Dev"
     },
     {
       "command": "site list",

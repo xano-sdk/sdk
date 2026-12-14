@@ -73,7 +73,21 @@ export class RefIndex {
   readonly #byGuid = new Map<string, IndexedObject>();
   /** Guids of the tables an audit log in the bundle records. */
   readonly #audited = new Set<string>();
+  /**
+   * Whether this index covers a WHOLE workspace export, rather than a loose
+   * statement decoded on its own.
+   *
+   * It changes what a numeric table id means. An export rewrites every
+   * reference to a live table into that table's guid, so a numeric id that
+   * survives one names a table the export could not find: a deleted one. Outside
+   * an export (a hand-captured or pre-guid statement) a number is just the older
+   * spelling, and claiming the table is gone would be false.
+   */
+  readonly wholeWorkspace: boolean;
 
+  constructor(wholeWorkspace = false) {
+    this.wholeWorkspace = wholeWorkspace;
+  }
 
   /**
    * Walk every payload array once, keying each object by its stored guid.
@@ -81,8 +95,12 @@ export class RefIndex {
    * An object with no usable guid is reported rather than assigned a derived one:
    * a derived guid would look correct and quietly point somewhere else.
    */
-  static fromPayload(payload: Record<string, unknown>, ctx: DecodeContext): RefIndex {
-    const index = new RefIndex();
+  static fromPayload(
+    payload: Record<string, unknown>,
+    ctx: DecodeContext,
+    opts: { wholeWorkspace?: boolean } = {},
+  ): RefIndex {
+    const index = new RefIndex(opts.wholeWorkspace === true);
     for (const payloadKey of KINDS_BY_PAYLOAD_KEY.keys()) {
       const section = payload[payloadKey];
       if (!Array.isArray(section)) continue;

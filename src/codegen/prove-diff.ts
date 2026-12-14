@@ -34,9 +34,20 @@ const MAX_DEPTH = 12;
 /** How much of a disagreeing value is quoted. Enough to recognize, not enough to flood. */
 const MAX_PREVIEW = 60;
 
-/** The sink path, or `undefined` when instrumentation is off. Read per call so tests can toggle it. */
+/**
+ * The sink path, or `undefined` when instrumentation is off. Read per call so tests can toggle it.
+ *
+ * A read that THROWS is read as off. Some hosts deny environment access outright
+ * (Deno without `--allow-env` throws on the property read), and this runs on
+ * every decline in a user's decode: one statement degrading to `raw()` must
+ * never take the whole decode down with it.
+ */
 function sink(): string | undefined {
-  return readPathEnvVar("XANOSDK_PROVE_DIFF");
+  try {
+    return readPathEnvVar("XANOSDK_PROVE_DIFF");
+  } catch {
+    return undefined;
+  }
 }
 
 /** A disagreeing value, JSON-quoted and clipped. */
