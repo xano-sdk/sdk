@@ -8,11 +8,24 @@
 import type { XanoFileRef, XanoFileUpload } from "../../fields/value-types.js";
 
 /**
- * Token counts the model reported. Either key can be missing: a model that
- * reports no usage binds `{}`, so read `usage.input_tokens` as
- * `number | undefined`.
+ * What the call cost. `video`, `music` and `rerank` report no tokens, so their
+ * `usage` is exactly this.
  */
-export interface XanoAiUsage {
+export interface XanoAiCost {
+  /**
+   * The price charged to the account's credits, in integer micro-dollars
+   * (1 = $0.000001, so 20 is $0.00002). Always present; `null` when the call
+   * was not charged. `s.ai.embedding.create` sums the cost of every input.
+   */
+  cost_micro_usd: number | null;
+}
+
+/**
+ * What the call cost, plus the token counts the model reported. Either token
+ * key can be missing: a model that reports no tokens binds only
+ * `{ cost_micro_usd }`, so read `usage.input_tokens` as `number | undefined`.
+ */
+export interface XanoAiUsage extends XanoAiCost {
   input_tokens?: number;
   output_tokens?: number;
 }
@@ -57,6 +70,7 @@ export interface XanoAiVideoResult {
   model: string;
   /** The clip length in seconds. */
   duration: number;
+  usage: XanoAiCost;
 }
 
 /** `s.ai.speech.generate`. */
@@ -74,6 +88,7 @@ export interface XanoAiMusicResult {
   lyrics: string | null;
   /** The model's description of the clip, or `null` when it gives none. */
   description: string | null;
+  usage: XanoAiCost;
 }
 
 /** `s.ai.speech.transcribe`. */
@@ -109,4 +124,5 @@ export interface XanoAiRerankResult {
   /** Best first. `top_n` limits how many come back. */
   results: XanoAiRerankHit[];
   model: string;
+  usage: XanoAiCost;
 }

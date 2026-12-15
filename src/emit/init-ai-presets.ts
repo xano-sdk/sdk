@@ -692,7 +692,9 @@ round-trip on the pull, and it is the only place a decode gap is written down.
 **Sites.** From a workspace, \`init --from\` also pulls each site's live code into
 \`frontend/\` (one site is \`frontend/\`, several are \`frontend/<site>/\`). \`npx @xano/sdk pull\`
 refreshes \`xano/\` only, and names a site whose live build \`frontend/\` does not hold;
-\`npx @xano/sdk site pull <site>\` brings it down.`;
+\`npx @xano/sdk site pull <site>\` brings it down. A site that syncs from its own Git
+repository builds from that repository: \`npx @xano/sdk site adopt <site> --from-git\`
+brings it into \`frontend/<site>/\` and turns the sync off, so this project is its source.`;
   }
   return `This is a [Xano SDK](https://www.npmjs.com/package/@xano/sdk) project. The
 Xano backend is authored in TypeScript under \`xano/\`${

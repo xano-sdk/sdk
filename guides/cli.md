@@ -80,6 +80,7 @@ npx @xano/sdk site use shop --create       # name the site this project publishe
 npx @xano/sdk site pull                    # each site's live code into frontend/ (Dev's build, else Prod's): one site is frontend/, several frontend/<site>/; lists and confirms (--yes)
 npx @xano/sdk site pull shop --force       # …only shop, replacing frontend/shop/ when it is there (kept otherwise); never touches xano/
 npx @xano/sdk site serve shop 136 --env prod   # serve an existing build on Dev or Prod, no upload (promote / roll back); asks before Prod (--yes)
+npx @xano/sdk site adopt firstsite --from-git   # a site that syncs from its own Git repo: bring the repo into frontend/firstsite/ (with history in a git project) and turn its sync off; asks (--yes); --ref <branch>, --force
 npx @xano/sdk publish                      # frontend/<site>/ per site: build every app and publish each to its site (--site shop for one)
 npx @xano/sdk frontend list --json         # { layout: flat|nested|none, apps: [{ dir, site }] } — the same answer as frontendApps() in @xano/sdk/node
 npx @xano/sdk frontend split               # move a one-app frontend/ into frontend/<site>/; undone if the moved app does not build

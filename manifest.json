@@ -1,6 +1,6 @@
 {
   "name": "xanosdk",
-  "version": "1.0.37",
+  "version": "1.0.38-stage.41",
   "description": "TypeScript SDK that compiles a typed Xano workspace into the importable packageExport JSON bundle.",
   "coverage": {
     "objectKinds": {
@@ -637,7 +637,7 @@
       ],
       "result": {
         "name": "as",
-        "type": "{ embeddings: number[][]; model: string; usage: { input_tokens?: number; output_tokens?: number } }",
+        "type": "{ embeddings: number[][]; model: string; usage: { input_tokens?: number; output_tokens?: number; cost_micro_usd: number | null } }",
         "note": "one vector per input, in input order; a single input still binds a list of one — read embeddings[0]"
       }
     },
@@ -845,7 +845,7 @@
       ],
       "result": {
         "name": "as",
-        "type": "{ image: <file resource> | XanoFileRef; text: string; model: string; usage: { input_tokens?: number; output_tokens?: number } }",
+        "type": "{ image: <file resource> | XanoFileRef; text: string; model: string; usage: { input_tokens?: number; output_tokens?: number; cost_micro_usd: number | null } }",
         "note": "image is the file resource (pass it to s.storage.create_image to keep it), or the stored file value when save_to_files is \"public\"/\"private\". text is \"\" when the model returns none"
       }
     },
@@ -912,7 +912,7 @@
       ],
       "result": {
         "name": "as",
-        "type": "{ audio: <file resource> | XanoFileRef; model: string; lyrics: string | null; description: string | null }",
+        "type": "{ audio: <file resource> | XanoFileRef; model: string; lyrics: string | null; description: string | null; usage: { cost_micro_usd: number | null } }",
         "note": "audio is the file resource, or the stored file value when save_to_files is set. lyrics/description are null when the model gives none (some never do)"
       }
     },
@@ -964,7 +964,7 @@
       ],
       "result": {
         "name": "as",
-        "type": "{ results: { index: number; id: string; score: number; content: string }[]; model: string }",
+        "type": "{ results: { index: number; id: string; score: number; content: string }[]; model: string; usage: { cost_micro_usd: number | null } }",
         "note": "results best first (top_n limits them). index is the position in documents; id is the document's id, or its index as a string when it had none"
       }
     },
@@ -1062,7 +1062,7 @@
       ],
       "result": {
         "name": "as",
-        "type": "{ audio: <file resource> | XanoFileRef; model: string; usage: { input_tokens?: number; output_tokens?: number } }",
+        "type": "{ audio: <file resource> | XanoFileRef; model: string; usage: { input_tokens?: number; output_tokens?: number; cost_micro_usd: number | null } }",
         "note": "audio is the file resource, or the stored file value when save_to_files is set"
       }
     },
@@ -1117,7 +1117,7 @@
       ],
       "result": {
         "name": "as",
-        "type": "{ text: string; model: string; usage: { input_tokens?: number; output_tokens?: number } }"
+        "type": "{ text: string; model: string; usage: { input_tokens?: number; output_tokens?: number; cost_micro_usd: number | null } }"
       }
     },
     {
@@ -1207,8 +1207,8 @@
       ],
       "result": {
         "name": "as",
-        "type": "{ text: string; json: unknown; model: string; finish_reason: string | null; usage: { input_tokens?: number; output_tokens?: number } }",
-        "note": "json is the parsed reply when response_format is \"json\" (throws if it does not parse), else null. finish_reason is stop | max_tokens | safety | ..., null when none. usage can be {}"
+        "type": "{ text: string; json: unknown; model: string; finish_reason: string | null; usage: { input_tokens?: number; output_tokens?: number; cost_micro_usd: number | null } }",
+        "note": "json is the parsed reply when response_format is \"json\" (throws if it does not parse), else null. finish_reason is stop | max_tokens | safety | ..., null when none"
       }
     },
     {
@@ -1313,7 +1313,7 @@
       ],
       "result": {
         "name": "as",
-        "type": "{ video: <file resource> | XanoFileRef; model: string; duration: number }",
+        "type": "{ video: <file resource> | XanoFileRef; model: string; duration: number; usage: { cost_micro_usd: number | null } }",
         "note": "video is the file resource, or the stored file value when save_to_files is set. duration in SECONDS"
       }
     },
@@ -11418,6 +11418,63 @@
         }
       ],
       "description": "Mint a token for every documentation gate that has none (never replaces one)"
+    },
+    {
+      "command": "site adopt",
+      "args": "<site> [repo]",
+      "flags": [
+        {
+          "flag": "--from-git",
+          "description": "Bring in the site's Git repository (required): the one it syncs from, or [repo]"
+        },
+        {
+          "flag": "--ref <branch>",
+          "description": "The branch or tag to bring in (default: the repository's default branch, the one Xano's sync clones)"
+        },
+        {
+          "flag": "--force",
+          "description": "Replace a frontend/<site>/ that is already there"
+        },
+        {
+          "flag": "--yes, -y",
+          "description": "Bring it in and turn Sync from Git off without asking (required when there is no terminal)"
+        },
+        {
+          "flag": "--on <backend>",
+          "description": "Read this backend's sites instead of your workspace's: workspace, ephemeral, ephemeral:<name>, local, local:<name>, or tenant:<name>",
+          "examples": [
+            "workspace",
+            "ephemeral",
+            "local"
+          ]
+        },
+        {
+          "flag": "--origin <origin>",
+          "description": "Xano OAuth host for `login` and a XANO_REFRESH_TOKEN exchange (default: $XANO_ORIGIN)"
+        },
+        {
+          "flag": "--config <path>",
+          "description": "Explicit credential file (default: $XANO_CONFIG)"
+        },
+        {
+          "flag": "--local-auth",
+          "description": "Use the project-local ./.xano/auth.json instead of the shared cache"
+        }
+      ],
+      "selectors": [
+        {
+          "slot": "--on",
+          "role": "on",
+          "default": "none",
+          "grammar": "workspace, ephemeral, ephemeral:<name>, local, local:<name>, or tenant:<name>",
+          "values": [
+            "workspace",
+            "ephemeral",
+            "local"
+          ]
+        }
+      ],
+      "description": "Make this project the source of a site that syncs from its own Git repository: brings the repository into frontend/<site>/ (with its history, as `git subtree add` does, when the project is a git repository; a plain copy otherwise), splits a one-app frontend/ first, then turns Sync from Git off for the site. Asks first; keeps a frontend/<site>/ that is already there unless --force. Then `xanosdk publish` publishes it to Dev"
     },
     {
       "command": "site list",

@@ -602,6 +602,7 @@ const NAMESPACE_NOTES: Readonly<Record<string, string>> = {
     "`music`→`s.ai.music.generate`, `speech`→`s.ai.speech.generate`, `transcribe`→`s.ai.speech.transcribe`, " +
     "`embedding`→`s.ai.embedding.create`, `rerank`→`s.ai.rerank`; `agent.models` are the `xano-ai` agent models. " +
     "Leave `model` out to run the statement's default. " +
+    "`usage.cost_micro_usd` is the credits the call was charged, in integer micro-dollars (1 = $0.000001); `null` when it was not charged. " +
     "`s.ai.text.generate` needs `prompt` or `messages`. " +
     "⚠ `save_to_files` on `s.ai.video.generate`, `s.ai.music.generate` and `s.ai.speech.generate` needs a paid plan (`s.ai.image.generate` does not).",
   array:
@@ -953,38 +954,38 @@ const STATEMENT_RESULTS: Record<string, { name: string; type: string; note?: str
   // ai.* — the eight Xano AI statements; mirrors the result types InferResponse traces.
   "ai.text.generate": {
     name: "as",
-    type: "{ text: string; json: unknown; model: string; finish_reason: string | null; usage: { input_tokens?: number; output_tokens?: number } }",
-    note: "json is the parsed reply when response_format is \"json\" (throws if it does not parse), else null. finish_reason is stop | max_tokens | safety | ..., null when none. usage can be {}",
+    type: "{ text: string; json: unknown; model: string; finish_reason: string | null; usage: { input_tokens?: number; output_tokens?: number; cost_micro_usd: number | null } }",
+    note: "json is the parsed reply when response_format is \"json\" (throws if it does not parse), else null. finish_reason is stop | max_tokens | safety | ..., null when none",
   },
   "ai.image.generate": {
     name: "as",
-    type: "{ image: <file resource> | XanoFileRef; text: string; model: string; usage: { input_tokens?: number; output_tokens?: number } }",
+    type: "{ image: <file resource> | XanoFileRef; text: string; model: string; usage: { input_tokens?: number; output_tokens?: number; cost_micro_usd: number | null } }",
     note: "image is the file resource (pass it to s.storage.create_image to keep it), or the stored file value when save_to_files is \"public\"/\"private\". text is \"\" when the model returns none",
   },
   "ai.video.generate": {
     name: "as",
-    type: "{ video: <file resource> | XanoFileRef; model: string; duration: number }",
+    type: "{ video: <file resource> | XanoFileRef; model: string; duration: number; usage: { cost_micro_usd: number | null } }",
     note: "video is the file resource, or the stored file value when save_to_files is set. duration in SECONDS",
   },
   "ai.speech.generate": {
     name: "as",
-    type: "{ audio: <file resource> | XanoFileRef; model: string; usage: { input_tokens?: number; output_tokens?: number } }",
+    type: "{ audio: <file resource> | XanoFileRef; model: string; usage: { input_tokens?: number; output_tokens?: number; cost_micro_usd: number | null } }",
     note: "audio is the file resource, or the stored file value when save_to_files is set",
   },
   "ai.music.generate": {
     name: "as",
-    type: "{ audio: <file resource> | XanoFileRef; model: string; lyrics: string | null; description: string | null }",
+    type: "{ audio: <file resource> | XanoFileRef; model: string; lyrics: string | null; description: string | null; usage: { cost_micro_usd: number | null } }",
     note: "audio is the file resource, or the stored file value when save_to_files is set. lyrics/description are null when the model gives none (some never do)",
   },
-  "ai.speech.transcribe": { name: "as", type: "{ text: string; model: string; usage: { input_tokens?: number; output_tokens?: number } }" },
+  "ai.speech.transcribe": { name: "as", type: "{ text: string; model: string; usage: { input_tokens?: number; output_tokens?: number; cost_micro_usd: number | null } }" },
   "ai.embedding.create": {
     name: "as",
-    type: "{ embeddings: number[][]; model: string; usage: { input_tokens?: number; output_tokens?: number } }",
+    type: "{ embeddings: number[][]; model: string; usage: { input_tokens?: number; output_tokens?: number; cost_micro_usd: number | null } }",
     note: "one vector per input, in input order; a single input still binds a list of one — read embeddings[0]",
   },
   "ai.rerank": {
     name: "as",
-    type: "{ results: { index: number; id: string; score: number; content: string }[]; model: string }",
+    type: "{ results: { index: number; id: string; score: number; content: string }[]; model: string; usage: { cost_micro_usd: number | null } }",
     note: "results best first (top_n limits them). index is the position in documents; id is the document's id, or its index as a string when it had none",
   },
 };
