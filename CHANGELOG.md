@@ -8,6 +8,18 @@ summarizes one release and links to its full notes.
 
 ---
 
+## 1.0.38 — Adopt a Git-synced site, and AI call costs
+
+_2026-12-15_ · [release notes](https://github.com/xano-sdk/sdk/releases/tag/v1.0.38)
+
+This release moves a site that builds from its own Git repository into your project, types the cost of AI calls, and keeps request history off when you turned it off.
+
+- Adopt a Git-synced site
+- AI call costs
+- History that is off stays off
+
+---
+
 ## 1.0.37 — One raw() statement no longer fails a decode
 
 _2026-12-14_ · [release notes](https://github.com/xano-sdk/sdk/releases/tag/v1.0.37)

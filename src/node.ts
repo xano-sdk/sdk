@@ -64,3 +64,7 @@ export type {
   SiteTarget,
 } from "./emit/sites-api.js";
 export type { SiteAppSource } from "./deploy/site-source.js";
+// Bring a Git-synced site's repository into a project and turn its Sync from
+// Git off (`site adopt <site> --from-git`, DEV-10121).
+export { adoptSite, SiteAdoptError } from "./emit/site-adopt.js";
+export type { AdoptSiteOptions, SiteAdoptReport } from "./emit/site-adopt.js";
