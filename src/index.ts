@@ -284,6 +284,7 @@ export {
 export { ipLookup } from "./statements/special/ip-lookup.js";
 export type { IpLookupArgs, IpLookupResult } from "./statements/special/ip-lookup.js";
 export type {
+  XanoAiCost,
   XanoAiUsage,
   XanoAiMedia,
   XanoAiTextResult,
