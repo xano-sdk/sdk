@@ -1011,6 +1011,38 @@ export async function listStaticHosts(req: StaticHostReadTarget): Promise<Static
     });
 }
 
+/**
+ * Turn Sync from Git off for a site: `POST …/static_host/{name}/edit` with the
+ * site's own name and description and an empty `git`, which is what clearing
+ * the repository in the dashboard's settings saves. The route replaces `git`
+ * whole, and the Metadata API never shows the deploy key, so the key goes with
+ * the repository: turning sync back on means adding a new one.
+ */
+export async function turnOffStaticHostGitSync(req: StaticHostReadTarget, row: Pick<StaticHostRow, "name" | "description">): Promise<void> {
+  const what = `Turning Sync from Git off for the site "${row.name}"`;
+  const res = await fetchOrExplain(
+    `${siteUrl(req, row.name)}/edit`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${req.accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: row.name,
+        description: row.description ?? "",
+        git: { repo: "", private_key: "", public_key: "" },
+      }),
+      signal: AbortSignal.timeout(STATIC_READ_TIMEOUT_MS),
+    },
+    what,
+    STATIC_READ_TIMEOUT_MS,
+  ).catch((err: unknown) => {
+    throw writeTransportFailure(err);
+  });
+  const text = await res.text().catch((err: unknown) => {
+    throw writeTransportFailure(err);
+  });
+  if (!res.ok) throw Object.assign(new Error(httpFailure(what, res, text)), { status: res.status });
+}
+
 /** One build of a site, as the Metadata API lists it. */
 export interface StaticHostBuildRow {
   id: number | undefined;
