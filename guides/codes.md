@@ -256,6 +256,8 @@ Printed as `! …` on stderr, and as `{ code, message }` in a `--json` document'
 | `site.built-fallback` | A site's build kept no usable source, so a site pull wrote the files it serves as the app's built files (`site.mjs` + `site/`). |
 | `site.kept` | A site pull kept an app folder that was already there; `--force` replaces it. |
 | `site.no-source` | A site pull wrote nothing for a site: it serves no build, or its build kept no source and its served files could not be read. A Git-synced site's code is in its repository. |
+| `site.not-an-app` | `site adopt` brought a repository into `frontend/<site>/` that `publish` cannot build yet: it needs a package.json with a `build` script, or an index.html. |
+| `site.sync-still-on` | `site adopt` brought the repository in, but Sync from Git could not be turned off: the next push to the repository replaces what the project publishes until it is turned off in Xano. |
 | `static-env.not-injected` | The deploy's frontend config was not injected into some static routes (no HTML document or `<head>`); they run with it unset. |
 | `static-env.secret-like` | A `--static-env` value looks like a secret, and every one is published in the static site's config. |
 | `static-env.unscannable-seed` | … non-public seed column… the static scan cannot search for — too short to match on, or not text at all — so they were NOT checked. |

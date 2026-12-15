@@ -387,7 +387,8 @@ const HISTORY_DEFAULT_OFF = new Set(["function", "middleware", "trigger", "messa
 /**
  * `{inherit, enabled, limit}` → the scalar authoring surface, elided when it is
  * the kind's inherit default. Returns `undefined` for a stored block no scalar
- * produces (e.g. disabled with a custom limit), so the caller can report it.
+ * produces (e.g. enabled with a negative depth other than `-1`), so the caller
+ * can report it.
  */
 function historyScalar(block: unknown): boolean | number | "all" | null | undefined {
   const value = block as { inherit?: boolean; enabled?: boolean; limit?: number } | undefined;
@@ -406,8 +407,15 @@ function historyScalar(block: unknown): boolean | number | "all" | null | undefi
   // spellings side by side on the same key. `normalize` fills it in from the
   // same constant, so the scalar this recovers and the bytes the comparison
   // accepts cannot disagree.
+  //
+  // An OFF block is `false` whatever its limit (DEV-10866). The editor keeps the
+  // limit when history is switched off, and the engine's own serializer writes
+  // every disabled block as `history = false`: the limit is inert while nothing
+  // is recorded. At the object and container tiers `normalize` treats it as
+  // inert too, so the round trip verifies; the workspace map's limit is not
+  // inert, and `workspaceHistory` reports it.
+  if (value.enabled === false) return false;
   const limit = value.limit ?? ENGINE_HISTORY_LIMIT;
-  if (value.enabled === false) return limit === ENGINE_HISTORY_LIMIT ? false : undefined;
   if (limit === -1) return "all";
   if (limit === ENGINE_HISTORY_LIMIT) return true;
   return typeof limit === "number" && limit >= 0 ? limit : undefined;
@@ -2177,6 +2185,16 @@ function workspaceHistory(a: KindDecodeArgs): DefEntry | null {
         `workspace ${type} history {enabled: ${String(enabled)}, limit: ${String(limit)}} has no scalar authoring form`,
       );
       continue;
+    }
+    // An OFF type still keeps its limit here (DEV-10866): unlike the object and
+    // container tiers, the workspace map's limit is not inert, because mesh0
+    // reads it as the fallback statement cap whatever `enabled` says. `false`
+    // keeps the type off, but the limit has no spelling, so it is reported.
+    if (scalar === false && typeof limit === "number" && limit !== ENGINE_HISTORY_LIMIT) {
+      a.ctx.problem(
+        "verify-mismatch",
+        `workspace ${type} history is off with a stored limit of ${String(limit)}, which \`false\` cannot carry (it re-exports as ${String(ENGINE_HISTORY_LIMIT)})`,
+      );
     }
     if (scalar !== null) entries.push([type, lit(scalar)]);
   }

@@ -100,8 +100,36 @@ export interface FrontendSplitReport {
 }
 
 async function runFrontendSplit(args: ParsedArgs, opts: FrontendCommandOptions): Promise<void> {
+  const report = await splitFrontend(process.cwd(), {
+    ...(args.site === undefined ? {} : { site: args.site }),
+    ...(opts.run === undefined ? {} : { run: opts.run }),
+    progress: (m) => step(m),
+    warn: (m) => warn(m, "static.site-line-ignored"),
+  });
+  if (isMachineOutput(args)) {
+    writeJson(report);
+    return;
+  }
+  const { site, scripts: changedScripts, lineRemoved, build } = report;
+  success(`${FRONTEND_DIR}/ is now ${FRONTEND_DIR}/${site}/, publishing to the site "${site}"`);
+  if (changedScripts.length > 0) detail(`package.json scripts updated: ${changedScripts.join(", ")}`);
+  if (lineRemoved) detail(`Dropped "${STATIC_HOST_FIELD}" from package.json: the folder names the site now.`);
+  detail(`Built ${build.output}. Add ${FRONTEND_DIR}/<site>/ for another site; \`xanosdk publish\` publishes every one.`);
+  detail(`Other files that name ${FRONTEND_DIR}/ (a vite.config, tsconfig.json, .gitignore) were not changed.`);
+}
+
+/**
+ * Move a flat frontend into `frontend/<site>/` and build it there: the work
+ * behind `frontend split`, which `site adopt` also runs before it adds a
+ * second site. `site` defaults to the one package.json names, else `default`.
+ * Throws a {@link UsageError} when there is nothing to split, and puts
+ * everything back (and throws) when the move or the build fails.
+ */
+export async function splitFrontend(
+  cwd: string,
+  opts: { site?: string; run?: BuildRunner; progress?: (message: string) => void; warn?: (message: string) => void } = {},
+): Promise<FrontendSplitReport> {
   const hint = { hintFor: { command: "frontend", subcommand: "split" } };
-  const cwd = process.cwd();
   const layout = frontendApps(cwd);
   if (layout.layout === "nested") {
     throw new UsageError(
@@ -112,8 +140,8 @@ async function runFrontendSplit(args: ParsedArgs, opts: FrontendCommandOptions):
   if (layout.layout === "none") {
     throw new UsageError(`${FRONTEND_DIR}/ holds no app to move. Nothing was moved.`, hint);
   }
-  const line = readStaticHostLine(cwd, { warn: (m) => warn(m, "static.site-line-ignored") });
-  const site = args.site ?? line ?? DEFAULT_SITE;
+  const line = readStaticHostLine(cwd, opts.warn === undefined ? {} : { warn: opts.warn });
+  const site = opts.site ?? line ?? DEFAULT_SITE;
   if (!isSiteName(site)) {
     throw new UsageError(`\`--site ${site}\` is not a site name: lowercase letters and digits only, like "shop".`, hint);
   }
@@ -164,7 +192,7 @@ async function runFrontendSplit(args: ParsedArgs, opts: FrontendCommandOptions):
     }
   }
 
-  step(`Moving ${FRONTEND_DIR}/ into ${FRONTEND_DIR}/${site}/`);
+  opts.progress?.(`Moving ${FRONTEND_DIR}/ into ${FRONTEND_DIR}/${site}/`);
   const moved: string[] = [];
   let pkgWritten = false;
   const undo = (): string[] => {
@@ -236,7 +264,7 @@ async function runFrontendSplit(args: ParsedArgs, opts: FrontendCommandOptions):
     );
   }
 
-  const report: FrontendSplitReport = {
+  return {
     site,
     from: FRONTEND_DIR,
     to: `${FRONTEND_DIR}/${site}`,
@@ -245,13 +273,4 @@ async function runFrontendSplit(args: ParsedArgs, opts: FrontendCommandOptions):
     lineRemoved,
     build: { output },
   };
-  if (isMachineOutput(args)) {
-    writeJson(report);
-    return;
-  }
-  success(`${FRONTEND_DIR}/ is now ${FRONTEND_DIR}/${site}/, publishing to the site "${site}"`);
-  if (changedScripts.length > 0) detail(`package.json scripts updated: ${changedScripts.join(", ")}`);
-  if (lineRemoved) detail(`Dropped "${STATIC_HOST_FIELD}" from package.json: the folder names the site now.`);
-  detail(`Built ${output}. Add ${FRONTEND_DIR}/<site>/ for another site; \`xanosdk publish\` publishes every one.`);
-  detail(`Other files that name ${FRONTEND_DIR}/ (a vite.config, tsconfig.json, .gitignore) were not changed.`);
 }
