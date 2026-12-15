@@ -1479,7 +1479,8 @@ export function isEmptyOutput(v: unknown): boolean {
 
 /**
  * A customized `history` block with its absent limit filled in at the engine's
- * default, or `undefined` when there is nothing to fill.
+ * default, and an OFF block's inert limit set to it, or `undefined` when there
+ * is nothing to change.
  *
  * Handles both shapes: the object tier's `{inherit, enabled, limit}` and a
  * container's `{inherit, <prefix>_enabled, <prefix>_limit}`. An INHERITING block
@@ -1493,6 +1494,12 @@ function historyWithDefaultLimit(v: unknown): Record<string, unknown> | undefine
   const enabledKey = Object.keys(block).find((key) => key === "enabled" || key.endsWith("_enabled"));
   if (enabledKey === undefined) return undefined;
   const limitKey = enabledKey === "enabled" ? "limit" : `${enabledKey.slice(0, -"_enabled".length)}_limit`;
+  // An OFF block's limit is inert (DEV-10866): nothing is recorded, and the
+  // engine's serializer writes every such block as `history = false`. So any
+  // limit it remembers is one state with the default.
+  if (block[enabledKey] === false && block[limitKey] !== ENGINE_HISTORY_LIMIT) {
+    return { ...block, [limitKey]: ENGINE_HISTORY_LIMIT };
+  }
   if (Object.hasOwn(block, limitKey)) return undefined;
   return { ...block, [limitKey]: ENGINE_HISTORY_LIMIT };
 }

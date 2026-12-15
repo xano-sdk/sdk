@@ -254,6 +254,8 @@ export type WarningCode =
   | "site.built-fallback"
   | "site.kept"
   | "site.no-source"
+  | "site.not-an-app"
+  | "site.sync-still-on"
   | "static-env.not-injected"
   | "static-env.secret-like"
   | "static-env.unscannable-seed"
