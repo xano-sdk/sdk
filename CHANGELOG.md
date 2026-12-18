@@ -8,6 +8,16 @@ summarizes one release and links to its full notes.
 
 ---
 
+## 1.0.39 — Addon aliases that share a column's name
+
+_2026-12-18_ · [release notes](https://github.com/xano-sdk/sdk/releases/tag/v1.0.39)
+
+This release lets a workspace round-trip when an addon's alias has the same name as a column of its row.
+
+- Addon aliases that share a column's name
+
+---
+
 ## 1.0.38 — Adopt a Git-synced site, and AI call costs
 
 _2026-12-15_ · [release notes](https://github.com/xano-sdk/sdk/releases/tag/v1.0.38)
