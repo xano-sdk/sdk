@@ -854,11 +854,21 @@ function assertNoAddonShadow(table: ObjectRef, addons?: readonly AddonSpec[]): v
     const as = spec.as;
     const dot = as.lastIndexOf(".");
     const alias = dot === -1 ? as : as.slice(dot + 1);
+    if (spec.replacesColumn === true) {
+      if (!cols.has(alias)) {
+        throw new Error(
+          `addon: alias "${alias}" (from as:"${as}") has \`replacesColumn: true\`, but "${table.name}" has no ` +
+            `"${alias}" column to replace. Drop \`replacesColumn\`.`,
+        );
+      }
+      continue;
+    }
     if (cols.has(alias)) {
       throw new Error(
-        `addon: alias "${alias}" (from as:"${as}") shadows an existing "${table.name}" column — ` +
-          `the graft overwrites it at runtime and desyncs the row type. Rename the alias ` +
-          `(Xano convention: a "_" prefix, e.g. as:"${dot === -1 ? "" : as.slice(0, dot + 1)}_${alias}").`,
+        `addon: alias "${alias}" (from as:"${as}") names an existing "${table.name}" column, and the graft ` +
+          `replaces that column's value at runtime. Rename the alias (Xano convention: a "_" prefix, e.g. ` +
+          `as:"${dot === -1 ? "" : as.slice(0, dot + 1)}_${alias}"), or add \`replacesColumn: true\` if ` +
+          `replacing it is the point (e.g. swapping an id column for the full record).`,
       );
     }
   }

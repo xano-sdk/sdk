@@ -79,7 +79,7 @@ function plainBool(raw: unknown): boolean | null {
 /** A recovered `table:` argument — a bound reference, or `null` when unbound. */
 interface TableArg {
   readonly expr: Expr;
-  readonly runtime: { name: string; guid: string } | null;
+  readonly runtime: { name: string; guid: string; schema?: unknown[] } | null;
 }
 
 /**
@@ -90,13 +90,34 @@ interface TableArg {
  * guid verbatim — so proving never depends on whether a symbol was in scope. The
  * indexed name still rides along: `db.add_or_edit` stores it as `context.dbo.as`
  * and `db.query` uses it to alias-qualify aggregate columns.
+ *
+ * When the source binds the symbol, the runtime carries the table's columns too.
+ * The symbol is the full def in the generated file, and the factories check
+ * columns (an addon alias that replaces one, an increment target, a column path)
+ * only against a def that has them. A proof without them would pass a shape
+ * those checks refuse, and the pulled tree would throw when it loads.
  */
 function tableArg(a: SpecialArgs, guid: string): TableArg {
   const target = a.refs.lookup(guid);
+  const expr = resolveReference(a.ctx, a.refs, guid, { ...a.resolve, unresolved: "object-ref" });
+  const schema = expr.kind === "id" && Array.isArray(target?.schema) ? target.schema : undefined;
   return {
-    expr: resolveReference(a.ctx, a.refs, guid, { ...a.resolve, unresolved: "object-ref" }),
-    runtime: { name: target?.name ?? "", guid },
+    expr,
+    runtime: { name: target?.name ?? "", guid, ...(schema === undefined ? {} : { schema }) },
   };
+}
+
+/** The column names a decoded `table:` argument binds, when its def carries them. */
+function tableColumnNames(table: TableArg): ReadonlySet<string> | undefined {
+  const schema = table.runtime?.schema;
+  if (schema === undefined) return undefined;
+  return new Set(
+    schema.flatMap((col) =>
+      col !== null && typeof col === "object" && typeof (col as { name?: unknown }).name === "string"
+        ? [(col as { name: string }).name]
+        : [],
+    ),
+  );
 }
 
 /**
@@ -435,21 +456,29 @@ function decodeAddons(
   a: SpecialArgs,
   stored: StackItemXdo,
   pagedEnvelope = false,
+  columns?: ReadonlySet<string>,
 ): { expr: Expr; runtime: unknown[] } | null {
   const list = (stored as { addon?: unknown }).addon;
   if (!Array.isArray(list) || list.length === 0) return null;
+  const flag = (one: { expr: Expr; runtime: Record<string, unknown> }, key: string) => ({
+    expr: one.expr.kind === "object" ? obj([...one.expr.entries, [key, lit(true)]]) : one.expr,
+    runtime: { ...one.runtime, [key]: true },
+  });
   const decoded = list.map((spec) => {
-    const one = decodeAddonSpec(a, spec);
+    let one = decodeAddonSpec(a, spec);
+    if (one === null) return null;
     // On a query that returns the paging envelope, a top-level attachment whose
     // offset is not under `items[]` grafts onto the envelope itself — the engine
     // applies the stored path as written. `envelope: true` says so; without it
     // the encoder would move the graft onto every row.
     const offset = (spec as { offset?: unknown } | null)?.offset;
-    if (one === null || !pagedEnvelope || (typeof offset === "string" && offset.startsWith("items"))) return one;
-    return {
-      expr: one.expr.kind === "object" ? obj([...one.expr.entries, ["envelope", lit(true)]]) : one.expr,
-      runtime: { ...(one.runtime as Record<string, unknown>), envelope: true },
-    };
+    if (pagedEnvelope && !(typeof offset === "string" && offset.startsWith("items"))) return flag(one, "envelope");
+    // A row graft whose alias names a column replaces it — the engine stores
+    // that, and existing workspaces use it to swap an id for the full record.
+    // The factory refuses it unless the attachment says so.
+    const alias = (spec as { as?: unknown }).as;
+    if (columns !== undefined && typeof alias === "string" && columns.has(alias)) one = flag(one, "replacesColumn");
+    return one;
   });
   if (decoded.some((d) => d === null)) return null;
   return { expr: arr(decoded.map((d) => d!.expr)), runtime: decoded.map((d) => d!.runtime) };
@@ -700,7 +729,7 @@ function dboOp(shape: DboOpShape): SpecialDecoder {
       }
     }
     if (shape.takesAddon) {
-      const addons = decodeAddons(a, a.stored);
+      const addons = decodeAddons(a, a.stored, false, tableColumnNames(table));
       if (addons) {
         entries.push(["addon", addons.expr]);
         runtime.addon = addons.runtime;
@@ -1131,7 +1160,7 @@ const dbIncrement: SpecialDecoder = (a) => {
     entries.push(["output", outputArg(a, cols, table.runtime?.guid)]);
     runtime.output = cols;
   }
-  const addons = decodeAddons(a, a.stored);
+  const addons = decodeAddons(a, a.stored, false, tableColumnNames(table));
   if (addons) {
     entries.push(["addon", addons.expr]);
     runtime.addon = addons.runtime;
@@ -1242,14 +1271,7 @@ const dbQuery: SpecialDecoder = (a) => {
     ? unboundTableArg(a, "db.query")
     : tableArg(a, String(storedId));
   const entries: Array<[string, Expr]> = [["table", table.expr]];
-  // A table reached by symbol is its def in the generated file, and the factory
-  // checks column paths only against a def that carries columns — so the proof
-  // carries them too, or a stored path those checks refuse would prove here and
-  // throw when the pulled tree loads.
-  const schema = table.runtime === null ? undefined : a.refs.lookup(table.runtime.guid)?.schema;
-  const runtime: Record<string, unknown> = {
-    table: table.expr.kind === "id" && Array.isArray(schema) ? { ...table.runtime, schema } : table.runtime,
-  };
+  const runtime: Record<string, unknown> = { table: table.runtime };
   const alias = aliasEntry(context);
   if (alias) {
     entries.push(alias.entry);
@@ -1520,7 +1542,7 @@ const dbQuery: SpecialDecoder = (a) => {
   }
   const listPaging = getPath(ret, "list.paging") as { enabled?: unknown; metadata?: unknown } | undefined;
   const pagedEnvelope = returnType === "list" && listPaging?.enabled === true && listPaging.metadata !== false;
-  const addons = decodeAddons(a, a.stored, pagedEnvelope);
+  const addons = decodeAddons(a, a.stored, pagedEnvelope, tableColumnNames(table));
   if (addons) {
     entries.push(["addon", addons.expr]);
     runtime.addon = addons.runtime;
