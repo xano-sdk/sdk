@@ -76,6 +76,15 @@ export interface AddonSpec<Graft = unknown> {
    * own record via `auth("id")`.
    */
   envelope?: boolean;
+  /**
+   * The alias deliberately names a column of the row, and the graft replaces
+   * that column ("expand in place": `as: "author"` over an `author` id column
+   * returns the full record under `author`). Without it, an alias that names a
+   * column throws, since that is usually a mistake. The row type already shows
+   * the graft in place of the column. Authoring-only: nothing is stored for it.
+   * A pull writes it for every stored attachment that replaces a column.
+   */
+  replacesColumn?: boolean;
 }
 
 /** The stored/export form of one attached addon. */
@@ -168,6 +177,9 @@ function encodeOne(
   const { offset, as } = splitAs(spec.as);
   if (spec.envelope !== undefined && typeof spec.envelope !== "boolean") {
     throw new Error(`addon "${spec.as}": \`envelope\` must be true or false — got ${JSON.stringify(spec.envelope)}.`);
+  }
+  if (spec.replacesColumn !== undefined && typeof spec.replacesColumn !== "boolean") {
+    throw new Error(`addon "${spec.as}": \`replacesColumn\` must be true or false — got ${JSON.stringify(spec.replacesColumn)}.`);
   }
   if (spec.envelope === true && envelopeOffset === undefined) {
     throw new Error(
